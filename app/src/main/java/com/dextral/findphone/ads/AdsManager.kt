@@ -21,12 +21,12 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Frequency cap for interstitials: after at least [minActions] finished scans/creations since the last ad
- * (or since install), and at most once per [minIntervalMs]. The camera screen never shows one.
+ * Frequency cap for interstitials: after at least [minActions] settings changes since the last ad
+ * (or since install), and at most once per [minIntervalMs]. The alarm screen never shows one.
  */
 class InterstitialPolicy(
-    private val minActions: Int = 4,
-    private val minIntervalMs: Long = 3 * 60_000L,
+    private val minActions: Int = 2,
+    private val minIntervalMs: Long = 5 * 60_000L,
 ) {
     fun canShow(actionsSinceLastAd: Int, lastShownMs: Long, nowMs: Long): Boolean =
         actionsSinceLastAd >= minActions && (lastShownMs == 0L || nowMs - lastShownMs >= minIntervalMs)
@@ -133,11 +133,11 @@ class AdsManager(
     }
 
     /**
-     * Call (main thread) when the user finishes a scan result or saves/shares a created code, at a moment when the
-     * camera is NOT on screen. Counts the action and, if the frequency cap allows, shows an interstitial;
-     * [onDone] runs after the ad is dismissed, or right away if none is shown.
+     * Call (main thread) when the user leaves the settings screen after changing something. Never call it from the
+     * alarm screen or while listening is being tuned. Counts the action and, if the frequency cap allows, shows an
+     * interstitial; [onDone] runs after the ad is dismissed, or right away if none is shown.
      */
-    fun onActionFinished(activity: Activity, onDone: () -> Unit) {
+    fun onSettingsChanged(activity: Activity, onDone: () -> Unit) {
         val actions = prefs.getInt(KEY_ACTIONS, 0) + 1
         prefs.edit().putInt(KEY_ACTIONS, actions).apply()
         val ad = interstitial

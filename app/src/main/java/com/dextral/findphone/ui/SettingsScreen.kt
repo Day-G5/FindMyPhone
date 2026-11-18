@@ -1,0 +1,130 @@
+package com.dextral.findphone.ui
+
+import android.app.Activity
+import android.content.Intent
+import android.media.RingtoneManager
+import android.net.Uri
+import android.os.Build
+import android.app.NotificationManager
+import android.provider.Settings as AndroidSettings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.dextral.findphone.AppContainer
+import com.dextral.findphone.BuildConfig
+import com.dextral.findphone.data.AlarmSound
+import com.dextral.findphone.service.AlarmController
+
+@Composable
+private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(checked = checked, onCheckedChange = onChange)
+    }
+}
+
+@Composable
+fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    val s by c.prefs.settings.collectAsState()
+    val adsRemoved by c.billing.adsRemoved.collectAsState()
+    val price by c.billing.price.collectAsState()
+    val privacyOptions by c.ads.privacyOptionsRequired.collectAsState()
+    val alarm = remember { AlarmController(ctx) }
+    var previewing by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { alarm.stop() } }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        if (r.resultCode == Activity.RESULT_OK) {
+            @Suppress("DEPRECATION")
+            val uri: Uri? = r.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            c.prefs.update { it.copy(alarmSound = AlarmSound.SYSTEM, alarmUri = uri?.toString() ?: "") }
+        }
+    }
+
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+        OutlinedButton(onClick = onBack) { Text("Back") }
+        Text("Alarm and settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+
+        Text("Alarm sound", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (a in listOf(AlarmSound.SIREN, AlarmSound.BEEPS, AlarmSound.TWO_TONE)) {
+                FilterChip(selected = s.alarmSound == a, onClick = { c.prefs.update { it.copy(alarmSound = a) } }, label = { Text(a.label) })
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            FilterChip(selected = s.alarmSound == AlarmSound.SYSTEM, onClick = {
+                picker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM))
+            }, label = { Text("Phone alarm tone...") })
+        }
+        Button(onClick = {
+            if (previewing) { alarm.stop(); previewing = false }
+            else { previewing = true; alarm.start(s, 4) { previewing = false } }
+        }, modifier = Modifier.padding(top = 8.dp)) { Text(if (previewing) "Stop preview" else "Preview alarm (4 s)") }
+
+        Text("Rings for ${s.alarmSeconds} seconds", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)
+        Slider(value = s.alarmSeconds.toFloat(), onValueChange = { v -> c.prefs.update { it.copy(alarmSeconds = (v / 5).toInt() * 5) } }, valueRange = 10f..120f)
+
+        ToggleRow("Maximum volume", "Sets the alarm volume to the maximum while ringing, then restores it", s.maxVolume) { v -> c.prefs.update { it.copy(maxVolume = v) } }
+        ToggleRow("Flashlight blinking", "", s.flash) { v -> c.prefs.update { it.copy(flash = v) } }
+        ToggleRow("Vibration", "", s.vibrate) { v -> c.prefs.update { it.copy(vibrate = v) } }
+        Text(
+            "The alarm uses the alarm volume, so it rings even in silent or vibrate mode. Do Not Disturb set to \"Total silence\" or \"Alarms off\" is respected and will mute it.",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
+        )
+
+        Text("Listening", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+        ToggleRow("Not while charging", "Ignore sounds while the phone is plugged in", s.skipWhenCharging) { v -> c.prefs.update { it.copy(skipWhenCharging = v) } }
+        ToggleRow("Not while in use", "Ignore sounds while the screen is on", s.skipWhenScreenOn) { v -> c.prefs.update { it.copy(skipWhenScreenOn = v) } }
+        ToggleRow("Keep CPU awake", "Helps listening continue with the screen off; uses more battery", s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
+        ToggleRow(
+            "Offer to resume after restart",
+            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot" else "Android 11+ requires you to open the app (a notification will remind you)",
+            s.resumeAfterBoot,
+        ) { v -> c.prefs.update { it.copy(resumeAfterBoot = v) } }
+        if (Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
+            OutlinedButton(onClick = {
+                ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
+            }) { Text("Allow full-screen alert on lock screen") }
+        }
+
+        Text("Ads", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+        if (adsRemoved) Text("Ads removed. Thank you!")
+        else Button(onClick = { c.billing.purchase(activity) }) { Text("Remove ads" + (price?.let { " ($it)" } ?: "")) }
+        if (privacyOptions) OutlinedButton(onClick = { c.ads.showPrivacyOptions(activity) }, modifier = Modifier.padding(top = 8.dp)) { Text("Ad privacy choices") }
+        Text(
+            "Privacy policy",
+            Modifier.padding(top = 16.dp).clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.PRIVACY_POLICY_URL))) },
+            color = MaterialTheme.colorScheme.primary,
+        )
+    }
+}
