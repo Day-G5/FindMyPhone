@@ -92,7 +92,7 @@ class ListenService : Service() {
             ACTION_RESUME -> { enterForeground(); resumeListening(); return START_STICKY }
             ACTION_STOP_ALARM -> { stopAlarm(); return START_STICKY }
             else -> {
-                if (!enterForeground()) { shutdown(); return START_NOT_STICKY }
+                if (!enterForeground()) { shutdown(clearWanted = false); return START_NOT_STICKY } // keep the resume preference
                 if (!begun) beginListening()
             }
         }
@@ -163,7 +163,8 @@ class ListenService : Service() {
                         .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "findphone:listen").apply { setReferenceCounted(false); acquire() }
                 } else if (!s.keepCpuAwake) { wakeLock?.release(); wakeLock = null }
                 if (restart && ListenState.run.value is RunState.Listening) {
-                    session?.stop(); startSession()
+                    session?.stop()
+                    if (!startSession()) shutdown()
                 }
                 refreshNotification()
             }
@@ -172,12 +173,14 @@ class ListenService : Service() {
 
     private fun startSession(): Boolean {
         val cfg = settings.toEngineConfig(container.samples.loadAll())
+        val holder = arrayOfNulls<DetectionSession>(1)
         val s = DetectionSession(
             cfg,
             shouldProcess = { shouldProcess() },
             onTrigger = { r -> main.post { onDetected(r) } },
-            onError = { main.post { shutdown() } },
+            onError = { main.post { if (session === holder[0]) shutdown() } },
         )
+        holder[0] = s
         session = s
         return s.start()
     }
@@ -219,7 +222,12 @@ class ListenService : Service() {
     private fun onDetected(r: FrameResult) {
         if (alarm.isRinging || ListenState.run.value !is RunState.Listening) return
         ListenState.ringing.value = true
-        alarm.start(settings) { stopAlarm() }
+        try {
+            alarm.start(settings) { stopAlarm() }
+        } catch (e: Exception) {
+            stopAlarm() // never leave "ringing" stuck: detection would stay disabled
+            return
+        }
         showAlarmNotification(r)
         // Android 9 and below let a service open the screen directly; newer versions use the full-screen notification.
         if (Build.VERSION.SDK_INT < 29) {
@@ -252,8 +260,8 @@ class ListenService : Service() {
         ListenState.ringing.value = false
     }
 
-    private fun shutdown() {
-        container.prefs.listeningWanted = false
+    private fun shutdown(clearWanted: Boolean = true) {
+        if (clearWanted) container.prefs.listeningWanted = false
         stopAlarm()
         session?.stop(); session = null
         wakeLock?.release(); wakeLock = null

@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -44,12 +45,13 @@ private const val RECORD_SECONDS = 3
 private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withContext(Dispatchers.IO) {
     val total = SAMPLE_RATE * RECORD_SECONDS
     val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
-    val rec = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 16384))
-    if (rec.state != AudioRecord.STATE_INITIALIZED) { rec.release(); return@withContext null }
     val out = FloatArray(total)
-    val buf = ShortArray(1600)
     var n = 0
+    var rec: AudioRecord? = null
     try {
+        rec = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 16384))
+        if (rec.state != AudioRecord.STATE_INITIALIZED) return@withContext null
+        val buf = ShortArray(1600)
         rec.startRecording()
         while (n < total) {
             val got = rec.read(buf, 0, minOf(buf.size, total - n))
@@ -59,7 +61,12 @@ private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withCo
             onLevel((sqrt(e / got) * 6f).coerceIn(0f, 1f))
             n += got
         }
-    } finally { rec.stop(); rec.release() }
+    } catch (e: Exception) {
+        return@withContext null // microphone busy or unavailable
+    } finally {
+        try { rec?.stop() } catch (_: Exception) {}
+        rec?.release()
+    }
     val trimmed = Segmenter.trim(out.copyOf(n))
     var peak = 0f
     for (v in trimmed) if (kotlin.math.abs(v) > peak) peak = kotlin.math.abs(v)
@@ -74,7 +81,7 @@ fun SamplesScreen(c: AppContainer, onBack: () -> Unit) {
     var recording by remember { mutableIntStateOf(-1) }
     var level by remember { mutableStateOf(0f) }
     var message by remember { mutableStateOf("") }
-    val listening = ListenState.run.value !is RunState.Idle
+    val listening = ListenState.run.collectAsState().value !is RunState.Idle
     @Suppress("UNUSED_EXPRESSION") version
 
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {

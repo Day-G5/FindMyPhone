@@ -27,13 +27,15 @@ class ClapDetector(private val params: ClapParams) {
     private var pendingPeak = 0f
     private var decaySum = 0f
     private var refractory = 0
+    private var warmup = WARMUP_SUBS
 
     /** Approximate time (ms, stream clock) of the last confirmed clap's onset. */
     var lastClapMs = -1L
         private set
 
     fun reset() {
-        sub.fill(0f); samples.fill(0f); pendingAge = -1; refractory = 0
+        // Keep the history; skip onsets briefly so stale/zeroed history cannot look like a sudden attack.
+        pendingAge = -1; refractory = 0; warmup = WARMUP_SUBS
     }
 
     /** Feed one [HOP] block starting at [frameStartMs]; returns true if a clap was confirmed during this block. */
@@ -54,6 +56,7 @@ class ClapDetector(private val params: ClapParams) {
             sub[subPos] = e
             subPos = (subPos + 1) % HISTORY
             if (refractory > 0) refractory--
+            if (warmup > 0) warmup--
 
             if (pendingAge >= 0) {
                 pendingAge++
@@ -68,7 +71,7 @@ class ClapDetector(private val params: ClapParams) {
                         refractory = REFRACTORY_SUBS
                     }
                 }
-            } else if (refractory == 0 && e >= minPeakE && e > ratioE * (prev + FLOOR_E) && isBroadband()) {
+            } else if (refractory == 0 && warmup == 0 && e >= minPeakE && e > ratioE * (prev + FLOOR_E) && isBroadband()) {
                 pendingAge = 0; pendingPeak = e; decaySum = 0f
             }
         }
@@ -109,5 +112,6 @@ class ClapDetector(private val params: ClapParams) {
         const val DECAY_LIMIT = 0.25f
         const val FLATNESS_MIN = 0.12
         const val REFRACTORY_SUBS = 25
+        const val WARMUP_SUBS = 8
     }
 }

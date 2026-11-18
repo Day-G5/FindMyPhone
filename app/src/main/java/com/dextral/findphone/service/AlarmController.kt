@@ -57,7 +57,7 @@ class AlarmController(context: Context) {
         this.onFinished = onFinished
         if (s.maxVolume) {
             savedVolume = audio.getStreamVolume(AudioManager.STREAM_ALARM)
-            audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0)
+            try { audio.setStreamVolume(AudioManager.STREAM_ALARM, audio.getStreamMaxVolume(AudioManager.STREAM_ALARM), 0) } catch (_: SecurityException) { savedVolume = -1 }
         }
         startSound(s)
         if (s.flash) { torchId = findTorch(); main.post(blink) }
@@ -91,13 +91,15 @@ class AlarmController(context: Context) {
     private fun playUri(uriString: String): Boolean = try {
         val uri = if (uriString.isNotEmpty()) Uri.parse(uriString) else RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
         val mp = MediaPlayer()
-        mp.setAudioAttributes(attrs)
-        mp.setDataSource(ctx, uri)
-        mp.isLooping = true
-        mp.prepare()
-        mp.start()
-        player = mp
-        true
+        try {
+            mp.setAudioAttributes(attrs)
+            mp.setDataSource(ctx, uri)
+            mp.isLooping = true
+            mp.prepare() // local ringtone: fast
+            mp.start()
+            player = mp
+            true
+        } catch (e: Exception) { mp.release(); false }
     } catch (e: Exception) { false }
 
     private fun playSynth(kind: AlarmSound) {
