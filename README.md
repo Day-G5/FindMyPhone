@@ -51,7 +51,7 @@ noise, speech-like noise, clap timing window); `assembleDebug` succeeds.
 - Permissions: `RECORD_AUDIO`, `FOREGROUND_SERVICE(_MICROPHONE)`, `POST_NOTIFICATIONS`, `VIBRATE`, `WAKE_LOCK`, `RECEIVE_BOOT_COMPLETED`,
   `USE_FULL_SCREEN_INTENT` (alarm use; needs a Play Console declaration), `INTERNET` (ads).
 - A microphone foreground-service declaration (with demo video) is needed in Play Console. Data safety and listing text: `store/`.
-  Policy: `PRIVACY_POLICY.md` (fill the placeholders and host it publicly).
+  Policy: `PRIVACY_POLICY.html` (fill the placeholders and host it publicly).
 - The alarm does not request Do Not Disturb access; DND "total silence"/"alarms off" mutes it by design.
 
 Architecture: `docs/ARCHITECTURE.md`.

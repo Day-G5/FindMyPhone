@@ -22,7 +22,7 @@ if (findProperty("ADMOB_APP_ID") == null && gradle.startParameter.taskNames.any 
     logger.warn("WARNING: ADMOB_* properties not set - this release build uses Google TEST ad IDs and will earn nothing.")
 }
 val removeAdsProductId =(findProperty("IAP_REMOVE_ADS_ID") as String?) ?: "remove_ads"
-val privacyPolicyUrl = (findProperty("PRIVACY_POLICY_URL") as String?) ?: "https://example.com/findphone/privacy" // TODO: host PRIVACY_POLICY.md and set the real URL
+val privacyPolicyUrl = (findProperty("PRIVACY_POLICY_URL") as String?) ?: "https://example.com/findphone/privacy" // TODO: host PRIVACY_POLICY.html and set the real URL
 
 val isReleaseBuild = gradle.startParameter.taskNames.any { it.contains("Release", ignoreCase = true) }
 if (isReleaseBuild && findProperty("PRIVACY_POLICY_URL") == null) {

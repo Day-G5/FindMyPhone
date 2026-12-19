@@ -90,7 +90,7 @@ Check the merged manifest before submission. If any "not used" permission is pre
 
 ## 7. Store listing requirements
 
-- Privacy policy URL: the published version of PRIVACY_POLICY.md. Fill in [CONTACT EMAIL] and [DATE] first. It must state the microphone processing and the custom-sample storage described above.
+- Privacy policy URL: the published version of PRIVACY_POLICY.html. Fill in [CONTACT EMAIL] and [EFFECTIVE DATE] first. It must state the microphone processing and the custom-sample storage described above.
 - App access: no login needed; all features are available without an account.
 - Ads: declared (see above).
 - Contact details: use the placeholder contact address (support@example.com) until the real one is set.
