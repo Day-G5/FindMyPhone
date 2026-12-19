@@ -84,6 +84,8 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
   from within the running service; Resume now is the same path). A partial wake lock (optional) keeps the CPU running with the screen off.
 - Settings changes (modes, sensitivities) restart the session inside the running service, so the Test screen sliders act live.
   A trigger posted by a session that has since been stopped or replaced is ignored, so a restart cannot ring the alarm.
+- If the microphone stream fails (some phones drop it when the alarm starts), the service rebuilds the session instead of
+  silently ending listening; it waits until the alarm is over and retries a few times before giving up.
 - When charging/screen-on skipping applies, or while ringing, audio is read and discarded and the engine reset.
 
 ## Alarm

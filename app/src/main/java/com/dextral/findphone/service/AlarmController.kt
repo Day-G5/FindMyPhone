@@ -74,8 +74,11 @@ class AlarmController(context: Context) {
         try { player?.stop() } catch (_: Exception) {}
         player?.release(); player = null
         setTorch(false)
-        vibrator()?.cancel()
-        if (savedVolume >= 0) { audio.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0); savedVolume = -1 }
+        try { vibrator()?.cancel() } catch (_: Exception) {}
+        if (savedVolume >= 0) {
+            try { audio.setStreamVolume(AudioManager.STREAM_ALARM, savedVolume, 0) } catch (_: Exception) {}
+            savedVolume = -1
+        }
     }
 
     private val attrs = AudioAttributes.Builder()

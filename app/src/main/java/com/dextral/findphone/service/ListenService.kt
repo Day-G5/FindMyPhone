@@ -31,7 +31,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
 /**
@@ -54,6 +53,9 @@ class ListenService : Service() {
     @Volatile private var cooldownUntil = 0L
     private var settings: Settings = Settings()
     private var lastKey: List<Any> = emptyList()
+    private var sessionRetries = 0
+    private var sessionStartedAt = 0L
+    private var sessionRestartPosted = false
 
     private val container get() = (application as FindPhoneApp).container
 
@@ -142,6 +144,7 @@ class ListenService : Service() {
 
     private fun beginListening() {
         begun = true
+        sessionRetries = 0
         container.prefs.listeningWanted = true
         settings = container.prefs.settings.value
         lastKey = settings.detectionKey()
@@ -152,9 +155,10 @@ class ListenService : Service() {
         if (!startSession()) { shutdown(); return }
         ListenState.run.value = RunState.Listening
         refreshNotification()
-        // Settings changes (sliders, modes) take effect immediately, without restarting the service.
+        // Collect every value, including the current one: dropping the first emission could lose a change made
+        // while startSession() was still running, leaving a stale "skip while screen on/charging" flag behind.
         scope.launch {
-            container.prefs.settings.drop(1).collect { s ->
+            container.prefs.settings.collect { s ->
                 val restart = s.detectionKey() != lastKey || s.keepCpuAwake != (wakeLock != null)
                 settings = s
                 lastKey = s.detectionKey()
@@ -164,6 +168,7 @@ class ListenService : Service() {
                 } else if (!s.keepCpuAwake) { wakeLock?.release(); wakeLock = null }
                 if (restart && ListenState.run.value is RunState.Listening) {
                     session?.stop()
+                    sessionRetries = 0
                     if (!startSession()) shutdown()
                 }
                 refreshNotification()
@@ -178,11 +183,41 @@ class ListenService : Service() {
             cfg,
             shouldProcess = { shouldProcess() },
             onTrigger = { r -> main.post { if (session === holder[0]) onDetected(r) } },
-            onError = { main.post { if (session === holder[0]) shutdown() } },
+            onError = { main.post { if (session === holder[0]) onSessionError() } },
         )
         holder[0] = s
         session = s
-        return s.start()
+        if (s.start()) {
+            sessionStartedAt = SystemClock.elapsedRealtime()
+            return true
+        }
+        session = null
+        return false
+    }
+
+    /**
+     * A microphone read error must not silently end listening (some phones drop the record stream when the alarm
+     * starts). Rebuild the session; while the alarm rings, wait and try again once it is over.
+     */
+    private fun onSessionError() {
+        session?.stop()
+        session = null
+        if (ListenState.run.value !is RunState.Listening) return
+        if (SystemClock.elapsedRealtime() - sessionStartedAt > HEALTHY_SESSION_MS) sessionRetries = 0
+        scheduleSessionRestart()
+    }
+
+    private fun scheduleSessionRestart() {
+        if (sessionRestartPosted) return
+        sessionRestartPosted = true
+        main.postDelayed({
+            sessionRestartPosted = false
+            if (ListenState.run.value !is RunState.Listening) return@postDelayed
+            if (ListenState.ringing.value) { scheduleSessionRestart(); return@postDelayed }
+            if (!startSession()) {
+                if (++sessionRetries >= MAX_SESSION_RETRIES) shutdown() else scheduleSessionRestart()
+            }
+        }, SESSION_RETRY_MS)
     }
 
     private fun shouldProcess(): Boolean {
@@ -204,6 +239,7 @@ class ListenService : Service() {
     private fun resumeListening() {
         if (ListenState.run.value !is RunState.Paused) return
         (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(resumeBroadcast())
+        sessionRetries = 0
         if (!startSession()) { shutdown(); return }
         ListenState.run.value = RunState.Listening
         refreshNotification()
@@ -254,10 +290,15 @@ class ListenService : Service() {
     }
 
     private fun stopAlarm() {
-        alarm.stop()
-        getSystemService(NotificationManager::class.java).cancel(ALARM_NOTIF_ID)
+        // Always re-arm detection, even if tearing the alarm down fails on an unusual device.
+        try { alarm.stop() } catch (_: Exception) {}
+        try { getSystemService(NotificationManager::class.java).cancel(ALARM_NOTIF_ID) } catch (_: Exception) {}
         cooldownUntil = SystemClock.elapsedRealtime() + COOLDOWN_MS // do not hear our own tail
         ListenState.ringing.value = false
+        if (ListenState.run.value is RunState.Listening) {
+            if (session == null) scheduleSessionRestart() // the mic stream died during the alarm
+            refreshNotification()
+        }
     }
 
     private fun shutdown(clearWanted: Boolean = true) {
@@ -274,6 +315,7 @@ class ListenService : Service() {
 
     override fun onDestroy() {
         scope.cancel()
+        main.removeCallbacksAndMessages(null) // drop a pending session restart; this instance is going away
         try { unregisterReceiver(stateReceiver) } catch (_: Exception) {}
         alarm.stop()
         session?.stop()
@@ -294,6 +336,9 @@ class ListenService : Service() {
         private const val NOTIF_ID = 1
         private const val ALARM_NOTIF_ID = 2
         private const val COOLDOWN_MS = 2500L
+        private const val SESSION_RETRY_MS = 1000L
+        private const val MAX_SESSION_RETRIES = 3
+        private const val HEALTHY_SESSION_MS = 5000L
         private val PI_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         /** Start listening. Call ONLY from a user action while the app is visible (Android 11+ microphone rule). */

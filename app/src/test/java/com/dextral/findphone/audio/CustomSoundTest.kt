@@ -82,6 +82,15 @@ class CustomSoundTest {
         assertTrue(matcher.distanceToNearest(TestSignals.word(wordB, 0.18)) > CustomSoundMatcher.MAX_TEMPLATE_DISTANCE)
     }
 
+    @Test fun engineTriggersAgainAfterReset() {
+        val cfg = EngineConfig(whistle = false, custom = true, customSens = 50, customTemplates = templatesFor(wordA))
+        val engine = DetectionEngine(cfg)
+        val clip = TestSignals.silence(1.0) + TestSignals.word(wordA, 0.18, 1.0, 0f, 40) + TestSignals.silence(1.5)
+        assertTrue(TestSignals.run(engine, clip).any { it.custom })
+        engine.reset() // what the service does while the alarm rings and during the cool-down
+        assertTrue(TestSignals.run(engine, clip).any { it.custom })
+    }
+
     @Test fun engineFindsTheSoundInAContinuousStream() {
         val cfg = EngineConfig(whistle = false, custom = true, customSens = 50, customTemplates = templatesFor(wordA))
         val bg = 0.0004f
