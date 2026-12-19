@@ -16,6 +16,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -36,7 +37,11 @@ fun SensitivitySlider(value: Int, onChange: (Int) -> Unit) {
 }
 
 @Composable
-fun ModeCard(title: String, subtitle: String, enabled: Boolean, canEnable: Boolean, onEnabled: (Boolean) -> Unit, content: @Composable () -> Unit) {
+fun ModeCard(
+    title: String, subtitle: String, enabled: Boolean, canEnable: Boolean, onEnabled: (Boolean) -> Unit,
+    footer: @Composable () -> Unit = {},
+    content: @Composable () -> Unit,
+) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -47,6 +52,7 @@ fun ModeCard(title: String, subtitle: String, enabled: Boolean, canEnable: Boole
                 Switch(checked = enabled, onCheckedChange = onEnabled, enabled = canEnable)
             }
             if (enabled) content()
+            footer()
         }
     }
 }
@@ -56,7 +62,10 @@ fun HomeScreen(c: AppContainer, run: RunState, onToggle: () -> Unit, onNav: (Scr
     val s by c.prefs.settings.collectAsState()
     val samples = c.samples.count()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
-        Text("Find My Phone", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Find My Phone", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
+            TextButton(onClick = { onNav(Screen.SETTINGS_HUB) }) { Text("Settings") }
+        }
 
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
             Column(Modifier.padding(16.dp)) {
@@ -88,15 +97,15 @@ fun HomeScreen(c: AppContainer, run: RunState, onToggle: () -> Unit, onNav: (Scr
         ModeCard(
             "My own sound", if (samples >= 3) "Matches the sound or phrase you recorded" else "Record 3 samples first ($samples/3)",
             s.custom && samples >= 3, samples >= 3, { v -> c.prefs.update { it.copy(custom = v) } },
+            footer = {
+                OutlinedButton(
+                    onClick = { onNav(Screen.SAMPLES) },
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                ) { Text(if (samples >= 3) "Re-record my sound" else "Record my sound") }
+            },
         ) {
             SensitivitySlider(s.customSens) { v -> c.prefs.update { it.copy(customSens = v) } }
         }
-        OutlinedButton(onClick = { onNav(Screen.SAMPLES) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-            Text(if (samples >= 3) "Re-record my sound" else "Record my sound")
-        }
-        OutlinedButton(onClick = { onNav(Screen.TEST) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { Text("Test and tune detection") }
-        OutlinedButton(onClick = { onNav(Screen.SETTINGS) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { Text("Alarm and settings") }
-        OutlinedButton(onClick = { onNav(Screen.BATTERY) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { Text("Keep it running (battery help)") }
         Text(
             "Audio is analysed on this phone as it is heard. It is never recorded, stored or sent anywhere.",
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(16.dp),

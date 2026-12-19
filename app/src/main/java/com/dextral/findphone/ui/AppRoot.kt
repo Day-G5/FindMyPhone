@@ -29,7 +29,7 @@ import com.dextral.findphone.service.ListenService
 import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
 
-enum class Screen { HOME, TEST, SAMPLES, SETTINGS, BATTERY }
+enum class Screen { HOME, TEST, SAMPLES, SETTINGS, SETTINGS_HUB, BATTERY }
 
 fun hasMic(c: android.content.Context) =
     ContextCompat.checkSelfPermission(c, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
@@ -69,11 +69,21 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
 
     fun leaveSettings() {
         val changed = c.prefs.settings.value != settingsAtEntry
-        if (changed) c.ads.onSettingsChanged(activity) { screen = Screen.HOME } else screen = Screen.HOME
+        if (changed) c.ads.onSettingsChanged(activity) { screen = Screen.SETTINGS_HUB } else screen = Screen.SETTINGS_HUB
+    }
+
+    fun navigate(target: Screen) {
+        if (target == Screen.SETTINGS) settingsAtEntry = settings
+        screen = target
     }
 
     BackHandler(enabled = screen != Screen.HOME) {
-        if (screen == Screen.SETTINGS) leaveSettings() else screen = Screen.HOME
+        when (screen) {
+            Screen.SETTINGS -> leaveSettings()
+            Screen.SAMPLES -> screen = Screen.HOME // opened from the "My own sound" card
+            Screen.SETTINGS_HUB -> screen = Screen.HOME
+            else -> screen = Screen.SETTINGS_HUB // Test / Battery are opened from the hub
+        }
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -81,12 +91,13 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
             when (screen) {
                 Screen.HOME -> HomeScreen(
                     c, run, onToggle = { if (run is RunState.Idle) requestAndStart() else ListenService.stop(ctx) },
-                    onNav = { if (it == Screen.SETTINGS) settingsAtEntry = settings; screen = it },
+                    onNav = ::navigate,
                 )
-                Screen.TEST -> TestScreen(c) { screen = Screen.HOME }
+                Screen.TEST -> TestScreen(c) { screen = Screen.SETTINGS_HUB }
                 Screen.SAMPLES -> SamplesScreen(c) { screen = Screen.HOME }
                 Screen.SETTINGS -> SettingsScreen(c, activity) { leaveSettings() }
-                Screen.BATTERY -> BatteryScreen { screen = Screen.HOME }
+                Screen.SETTINGS_HUB -> SettingsHubScreen(onNav = ::navigate, onBack = { screen = Screen.HOME })
+                Screen.BATTERY -> BatteryScreen { screen = Screen.SETTINGS_HUB }
             }
         }
         if (adsReady && !adsRemoved) Column(Modifier.navigationBarsPadding()) { BannerAd() }
