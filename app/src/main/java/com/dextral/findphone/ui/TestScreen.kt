@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,10 +48,10 @@ private fun Indicator(label: String, lit: Boolean, detail: String = "") {
 
 /**
  * Live level meter and detection lights. If the listening service is running it shows the service's own data;
- * otherwise it opens the microphone itself (only while this screen is open, nothing rings).
+ * otherwise it opens the microphone itself (only while this tab is open, nothing rings).
  */
 @Composable
-fun TestScreen(c: AppContainer, onBack: () -> Unit) {
+fun TestContent(c: AppContainer) {
     val ctx = LocalContext.current
     val s by c.prefs.settings.collectAsState()
     val run by ListenState.run.collectAsState()
@@ -73,9 +73,8 @@ fun TestScreen(c: AppContainer, onBack: () -> Unit) {
 
     fun lit(at: Long) = at != 0L && now - at < 1500
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        Text("Test and tune", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Test and tune", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         when {
             !hasMic(ctx) && own -> Text("Allow microphone access first (start listening once from the home screen).")
             !own -> Text("Using the running listener. Changes to sensitivity apply immediately.", style = MaterialTheme.typography.bodySmall)

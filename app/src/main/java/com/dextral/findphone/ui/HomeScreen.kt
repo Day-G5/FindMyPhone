@@ -64,7 +64,7 @@ fun HomeScreen(c: AppContainer, run: RunState, onToggle: () -> Unit, onNav: (Scr
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Find My Phone", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            TextButton(onClick = { onNav(Screen.SETTINGS_HUB) }) { Text("Settings") }
+            TextButton(onClick = { onNav(Screen.SETTINGS) }) { Text("Settings") }
         }
 
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {

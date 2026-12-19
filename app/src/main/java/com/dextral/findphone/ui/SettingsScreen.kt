@@ -12,8 +12,10 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -24,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -31,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +47,7 @@ import com.dextral.findphone.data.AlarmSound
 import com.dextral.findphone.service.AlarmController
 
 @Composable
-private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
@@ -53,7 +58,7 @@ private fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (
 }
 
 @Composable
-fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> Unit) {
+fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
     val ctx = LocalContext.current
     val s by c.prefs.settings.collectAsState()
     val adsRemoved by c.billing.adsRemoved.collectAsState()
@@ -71,9 +76,8 @@ fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> U
         }
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        Text("Alarm and settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Alarm and settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
 
         Text("Alarm sound", style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -102,15 +106,6 @@ fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> U
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
         )
 
-        Text("Listening", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
-        ToggleRow("Not while charging", "Ignore sounds while the phone is plugged in", s.skipWhenCharging) { v -> c.prefs.update { it.copy(skipWhenCharging = v) } }
-        ToggleRow("Not while in use", "Ignore sounds while the screen is on", s.skipWhenScreenOn) { v -> c.prefs.update { it.copy(skipWhenScreenOn = v) } }
-        ToggleRow("Keep CPU awake", "Helps listening continue with the screen off; uses more battery", s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
-        ToggleRow(
-            "Offer to resume after restart",
-            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot" else "Android 11+ requires you to open the app (a notification will remind you)",
-            s.resumeAfterBoot,
-        ) { v -> c.prefs.update { it.copy(resumeAfterBoot = v) } }
         if (Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
             OutlinedButton(onClick = {
                 ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
@@ -126,5 +121,31 @@ fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> U
             Modifier.padding(top = 16.dp).clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.PRIVACY_POLICY_URL))) },
             color = MaterialTheme.colorScheme.primary,
         )
+    }
+}
+
+@Composable
+fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> Unit) {
+    var tab by rememberSaveable { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = onBack) { Text("Back") }
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp))
+        }
+        TabRow(selectedTabIndex = tab) {
+            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Test") })
+            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Alarm") })
+            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Battery") })
+        }
+        Box(Modifier.weight(1f)) {
+            when (tab) {
+                0 -> TestContent(c)
+                1 -> AlarmSettingsContent(c, activity)
+                else -> BatteryContent(c)
+            }
+        }
     }
 }

@@ -4,20 +4,24 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.dextral.findphone.AppContainer
 
 /** Known vendor "autostart / app launch" screens; the first one that resolves on this phone is opened. */
 private val AUTOSTART = listOf(
@@ -40,11 +44,23 @@ private fun openAutostart(c: Context): Boolean =
         tryStart(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
 
 @Composable
-fun BatteryScreen(onBack: () -> Unit) {
+fun BatteryContent(c: AppContainer) {
     val ctx = LocalContext.current
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        OutlinedButton(onClick = onBack) { Text("Back") }
-        Text("Keep it running", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+    val s by c.prefs.settings.collectAsState()
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Keep it running", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+
+        Text("Listening", style = MaterialTheme.typography.titleMedium)
+        ToggleRow("Not while charging", "Ignore sounds while the phone is plugged in", s.skipWhenCharging) { v -> c.prefs.update { it.copy(skipWhenCharging = v) } }
+        ToggleRow("Not while in use", "Ignore sounds while the screen is on", s.skipWhenScreenOn) { v -> c.prefs.update { it.copy(skipWhenScreenOn = v) } }
+        ToggleRow("Keep CPU awake", "Helps listening continue with the screen off; uses more battery", s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
+        ToggleRow(
+            "Offer to resume after restart",
+            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot" else "Android 11+ requires you to open the app (a notification will remind you)",
+            s.resumeAfterBoot,
+        ) { v -> c.prefs.update { it.copy(resumeAfterBoot = v) } }
+
+        Text("Battery help", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
         Text(
             "Some phones (Oppo/ColorOS, Xiaomi/MIUI, Vivo, Huawei, Samsung) stop background apps to save battery. " +
                 "If listening stops after the screen has been off for a while, do these steps once:",
