@@ -63,8 +63,10 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
     }
 
     // The "tap to resume listening" notification after a reboot lands here: the user opened the app, so starting is allowed.
+    // Opening the app manually after a reboot also resumes when the boot receiver left a pending request.
     LaunchedEffect(resumeRequested) {
-        if (resumeRequested && hasMic(ctx) && run is RunState.Idle) startListening()
+        val pending = c.prefs.resumePending && settings.resumeAfterBoot && c.prefs.listeningWanted
+        if ((resumeRequested || pending) && hasMic(ctx) && run is RunState.Idle) startListening()
     }
 
     fun leaveSettings() {

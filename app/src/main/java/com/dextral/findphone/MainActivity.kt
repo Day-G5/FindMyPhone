@@ -18,6 +18,7 @@ class MainActivity : ComponentActivity() {
         c.billing.start()
         c.ads.start(this) // idempotent: gathers UMP consent, then initialises ads
         val resume = intent?.getBooleanExtra(EXTRA_RESUME, false) == true
+        if (resume) intent?.removeExtra(EXTRA_RESUME)
 
         setContent {
             FindPhoneTheme {

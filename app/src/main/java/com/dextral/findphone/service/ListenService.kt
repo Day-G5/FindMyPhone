@@ -146,6 +146,7 @@ class ListenService : Service() {
         begun = true
         sessionRetries = 0
         container.prefs.listeningWanted = true
+        container.prefs.resumePending = false
         settings = container.prefs.settings.value
         lastKey = settings.detectionKey()
         if (settings.keepCpuAwake) {
@@ -302,7 +303,10 @@ class ListenService : Service() {
     }
 
     private fun shutdown(clearWanted: Boolean = true) {
-        if (clearWanted) container.prefs.listeningWanted = false
+        if (clearWanted) {
+            container.prefs.listeningWanted = false
+            container.prefs.resumePending = false
+        }
         stopAlarm()
         session?.stop(); session = null
         wakeLock?.release(); wakeLock = null

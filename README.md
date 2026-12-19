@@ -44,7 +44,7 @@ noise, speech-like noise, clap timing window); `assembleDebug` succeeds.
 3. Alarm: volume, flashlight, vibration in silent mode; the full-screen "Found it!" over the lock screen (Android 9 opens it directly; 10+ uses a full-screen notification).
 4. Pause/Resume, Stop from the notification, auto-stop, the ignore-own-alarm cool-down.
 5. Custom sound: quality of matching with real recordings (recording needs the service stopped).
-6. Boot resume (Android 9: automatic; 11+: tap the "Phone restarted" notification), consent form, ads, billing (needs a Play test track).
+6. Boot resume (Android 9-10: automatic; 11+: tap the "Phone restarted" notification or just open the app), consent form, ads, billing (needs a Play test track).
 
 ## Play notes
 

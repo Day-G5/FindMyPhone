@@ -32,6 +32,15 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("wanted", false)
         set(v) { sp.edit().putBoolean("wanted", v).apply() }
 
+    /**
+     * Set when a reboot happened while listening was wanted but the service could not be started from the
+     * background. The next time the app is opened it resumes listening even if the reminder notification was
+     * denied or dismissed. Cleared when listening actually starts or when the user stops it.
+     */
+    var resumePending: Boolean
+        get() = sp.getBoolean("resumePending", false)
+        set(v) { sp.edit().putBoolean("resumePending", v).apply() }
+
     private fun read(): Settings {
         val d = Settings()
         return Settings(

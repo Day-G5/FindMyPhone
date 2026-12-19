@@ -24,6 +24,8 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val c = (context.applicationContext as FindPhoneApp).container
         if (!c.prefs.settings.value.resumeAfterBoot || !c.prefs.listeningWanted) return
+        // Opening the app after this reboot also resumes, in case the notification is denied or dismissed.
+        c.prefs.resumePending = true
         if (Build.VERSION.SDK_INT <= 29) {
             try { ListenService.start(context); return } catch (_: Exception) { /* fall through to the notification */ }
         }
@@ -37,7 +39,7 @@ class BootReceiver : BroadcastReceiver() {
         val n = NotificationCompat.Builder(context, "resume")
             .setSmallIcon(R.drawable.ic_stat_listen)
             .setContentTitle("Phone restarted")
-            .setContentText("Tap to resume listening for your whistle or clap")
+            .setContentText("Tap to resume listening for your whistle, clap or sound")
             .setContentIntent(pi).setAutoCancel(true).build()
         try { nm.notify(7, n) } catch (_: SecurityException) { /* notifications not allowed */ }
     }

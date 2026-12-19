@@ -79,7 +79,8 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
   visible (or from a user-tapped notification), so `ListenService.start` is called only from the Start button (or the
   tap-to-resume notification that opens the app). If `startForeground` throws, the service shuts down quietly.
 - **Boot:** Android 9-10 can start it from `BOOT_COMPLETED` directly. Android 11+ cannot (and Android 14 throws for microphone FGS from
-  boot), so `BootReceiver` posts a "Tap to resume listening" notification; the user must open the app once after each reboot.
+  boot), so `BootReceiver` sets a pending-resume flag and posts a "Tap to resume listening" notification; the user must open the app once
+  after each reboot. Opening the app manually also resumes when that flag is set, so the feature still works if notifications are denied.
 - The notification offers Stop and Pause 1 hour (pause releases the mic and sets an `AlarmManager.setAndAllowWhileIdle` timer that resumes
   from within the running service; Resume now is the same path). A partial wake lock (optional) keeps the CPU running with the screen off.
 - Settings changes (modes, sensitivities) restart the session inside the running service, so the Test screen sliders act live.

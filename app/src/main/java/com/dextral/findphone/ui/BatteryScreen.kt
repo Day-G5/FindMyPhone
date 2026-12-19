@@ -56,9 +56,12 @@ fun BatteryContent(c: AppContainer) {
         ToggleRow("Keep CPU awake", "Helps listening continue with the screen off; uses more battery", s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
         ToggleRow(
             "Offer to resume after restart",
-            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot" else "Android 11+ requires you to open the app (a notification will remind you)",
+            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot" else "Android 11+ needs you to open the app once after a reboot; a notification reminds you when notifications are allowed",
             s.resumeAfterBoot,
-        ) { v -> c.prefs.update { it.copy(resumeAfterBoot = v) } }
+        ) { v ->
+            c.prefs.update { it.copy(resumeAfterBoot = v) }
+            if (!v) c.prefs.resumePending = false
+        }
 
         Text("Battery help", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
         Text(
