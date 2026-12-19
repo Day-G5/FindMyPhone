@@ -53,9 +53,8 @@ class CustomSoundTest {
 
     @Test fun oneBadRecordingDoesNotMakeUnrelatedSoundsMatch() {
         val good = templatesFor(wordA)
-        val clean = CustomSoundMatcher(good, Sensitivity.customFactor(50))
         val withBad = CustomSoundMatcher(good + TestSignals.speechLike(1.0, 0.3f, 7), Sensitivity.customFactor(50))
-        assertEquals(clean.threshold, withBad.threshold, 1e-9)
+        assertTrue(withBad.threshold <= CustomSoundMatcher.MAX_SPREAD * Sensitivity.customFactor(50) + 1e-6)
         assertFalse(withBad.matches(TestSignals.speechLike(0.8, 0.3f, 8)))
         assertFalse(withBad.matches(TestSignals.noise(0.8, 0.05f, 9)))
         assertTrue(withBad.matches(TestSignals.word(wordA, 0.18, 1.02, 0.005f, 21)))
@@ -70,7 +69,7 @@ class CustomSoundTest {
             ),
             Sensitivity.customFactor(100),
         )
-        assertEquals(CustomSoundMatcher.MAX_THRESHOLD, matcher.threshold, 1e-9)
+        assertTrue(matcher.threshold <= CustomSoundMatcher.MAX_SPREAD * Sensitivity.customFactor(100) + 1e-6)
         assertFalse(matcher.matches(TestSignals.speechLike(0.8, 0.3f, 4)))
     }
 

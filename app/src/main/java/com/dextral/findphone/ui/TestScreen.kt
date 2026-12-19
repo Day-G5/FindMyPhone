@@ -30,6 +30,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.audio.CustomSoundMatcher
+import com.dextral.findphone.audio.Sensitivity
 import com.dextral.findphone.service.DetectionSession
 import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
@@ -56,6 +58,9 @@ fun TestScreen(c: AppContainer, onBack: () -> Unit) {
     val live by ListenState.live.collectAsState()
     val now by produceState(SystemClock.elapsedRealtime()) { while (true) { value = SystemClock.elapsedRealtime(); delay(100) } }
     val templates = remember { c.samples.loadAll() }
+    val customLimit = remember(templates, s.customSens) {
+        if (templates.size >= 3) CustomSoundMatcher(templates, Sensitivity.customFactor(s.customSens)).threshold else Double.NaN
+    }
     val own = run is RunState.Idle || run is RunState.Paused
 
     DisposableEffect(own, s.detectionKey(), hasMic(ctx)) {
@@ -90,7 +95,10 @@ fun TestScreen(c: AppContainer, onBack: () -> Unit) {
                 SensitivitySlider(s.clapSens) { v -> c.prefs.update { it.copy(clapSens = v) } }
             }
             if (s.custom && templates.size >= 3) {
-                Indicator("My sound", lit(live.customAt), if (live.customDistance.isNaN()) "" else "distance %.1f".format(live.customDistance))
+                Indicator(
+                    "My sound", lit(live.customAt),
+                    if (live.customDistance.isNaN()) "" else "distance %.1f / %.1f".format(live.customDistance, customLimit),
+                )
                 SensitivitySlider(s.customSens) { v -> c.prefs.update { it.copy(customSens = v) } }
             }
             if (!s.anyMode) Text("Turn on at least one mode on the home screen.")

@@ -61,10 +61,10 @@ would match "speech" rather than "this phrase", while DTW over MFCCs matches the
 which is heavy for continuous use on a Helio P35 class phone, while MFCC+DTW runs only on gated segments and adds zero APK size;
 (3) fully offline and inspectable, easy to unit test. Cost: it is speaker/sound dependent and weaker against noise, mitigated by
 cepstral mean normalisation, a 40 dB mel floor (so background noise in empty bands matters little), calibration from the spread
-of the 3 templates (threshold = the closest pairwise template distance, at least 1.5, times a sensitivity factor 1.15-2.4,
-capped at 6 so one bad recording cannot make unrelated sounds match) and a length-ratio constraint. YAMNet as a second check
-for whistle/clap was also skipped: the DSP detectors are cheap and the size/CPU budget is better spent elsewhere. It could be
-added later behind the same `DetectionEngine` interface.
+of the 3 templates (threshold = mean pairwise template distance, at least 1.5 and at most 3.5, times a sensitivity factor
+1.15-2.4; the cap stops one bad recording from making unrelated sounds match) and a length-ratio constraint. YAMNet as a
+second check for whistle/clap was also skipped: the DSP detectors are cheap and the size/CPU budget is better spent elsewhere.
+It could be added later behind the same `DetectionEngine` interface.
 
 Recording a sample rejects clips that are too quiet/short, clips with no quiet moment around the sound (steady background noise),
 and clips that are too far from the nearest existing sample (a different sound). This keeps the template set consistent, which

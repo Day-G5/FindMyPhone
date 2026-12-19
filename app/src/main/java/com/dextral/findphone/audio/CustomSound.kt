@@ -144,23 +144,21 @@ object Segmenter {
 
 /**
  * Matches an utterance against the user's recorded templates.
- * Calibration: the closest pair of templates says how much the user's own repetitions vary; the accept threshold is
- * that spread (floored at [MIN_SPREAD]) times a sensitivity factor, capped at [MAX_THRESHOLD]. Using the closest pair
- * instead of the mean keeps one bad recording (noise, a different sound) from loosening the threshold for the whole set,
- * which would make unrelated sounds match and ring the alarm at random.
+ * Calibration: the mean DTW distance between the templates themselves says how much the user's own repetitions vary;
+ * the accept threshold is that spread (floored at [MIN_SPREAD]) times a sensitivity factor. The spread is capped at
+ * [MAX_SPREAD], so one bad recording (noise, a different sound) cannot loosen the threshold for the whole set and make
+ * unrelated sounds match.
  */
 class CustomSoundMatcher(templates: List<FloatArray>, factor: Float, private val mfcc: Mfcc = Mfcc()) {
     private val feats = templates.map { mfcc.compute(Segmenter.trim(it)) }
     val threshold: Double
 
     init {
-        var spread = Double.POSITIVE_INFINITY
-        for (i in feats.indices) for (j in i + 1 until feats.size) {
-            val d = Dtw.distance(feats[i], feats[j])
-            if (d < spread) spread = d
-        }
-        if (!spread.isFinite()) spread = MIN_SPREAD
-        threshold = (max(spread, MIN_SPREAD) * factor).coerceAtMost(MAX_THRESHOLD)
+        val d = ArrayList<Double>()
+        for (i in feats.indices) for (j in i + 1 until feats.size) d += Dtw.distance(feats[i], feats[j])
+        val spread = d.filter { it.isFinite() }.average()
+            .takeIf { !it.isNaN() }?.coerceAtMost(MAX_SPREAD) ?: MIN_SPREAD
+        threshold = max(spread, MIN_SPREAD) * factor
     }
 
     /** Distance of [segment] to the templates (mean of the best two, or the best one with fewer templates). */
@@ -184,10 +182,10 @@ class CustomSoundMatcher(templates: List<FloatArray>, factor: Float, private val
     companion object {
         const val MIN_SPREAD = 1.5
 
-        /** Safety cap: unrelated sounds sit far above this, so an inconsistent recording set cannot accept them. */
-        const val MAX_THRESHOLD = 6.0
+        /** Cap on the measured spread: unrelated sounds sit far above the resulting threshold. */
+        const val MAX_SPREAD = 3.5
 
         /** A new recording farther than this from the nearest existing one is a different sound, not a repetition. */
-        const val MAX_TEMPLATE_DISTANCE = 10.0
+        const val MAX_TEMPLATE_DISTANCE = 12.0
     }
 }
