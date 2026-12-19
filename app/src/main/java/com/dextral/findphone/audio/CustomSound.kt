@@ -144,31 +144,50 @@ object Segmenter {
 
 /**
  * Matches an utterance against the user's recorded templates.
- * Calibration: the mean DTW distance between the templates themselves says how much the user's own repetitions vary;
- * the accept threshold is that spread (floored at [MIN_SPREAD]) times a sensitivity factor.
+ * Calibration: the closest pair of templates says how much the user's own repetitions vary; the accept threshold is
+ * that spread (floored at [MIN_SPREAD]) times a sensitivity factor, capped at [MAX_THRESHOLD]. Using the closest pair
+ * instead of the mean keeps one bad recording (noise, a different sound) from loosening the threshold for the whole set,
+ * which would make unrelated sounds match and ring the alarm at random.
  */
 class CustomSoundMatcher(templates: List<FloatArray>, factor: Float, private val mfcc: Mfcc = Mfcc()) {
     private val feats = templates.map { mfcc.compute(Segmenter.trim(it)) }
     val threshold: Double
 
     init {
-        val d = ArrayList<Double>()
-        for (i in feats.indices) for (j in i + 1 until feats.size) d += Dtw.distance(feats[i], feats[j])
-        val spread = d.filter { it.isFinite() }.average().takeIf { !it.isNaN() } ?: MIN_SPREAD
-        threshold = max(spread, MIN_SPREAD) * factor
+        var spread = Double.POSITIVE_INFINITY
+        for (i in feats.indices) for (j in i + 1 until feats.size) {
+            val d = Dtw.distance(feats[i], feats[j])
+            if (d < spread) spread = d
+        }
+        if (!spread.isFinite()) spread = MIN_SPREAD
+        threshold = (max(spread, MIN_SPREAD) * factor).coerceAtMost(MAX_THRESHOLD)
     }
 
     /** Distance of [segment] to the templates (mean of the best two, or the best one with fewer templates). */
     fun distance(segment: FloatArray): Double {
-        val f = mfcc.compute(Segmenter.trim(segment))
-        val ds = feats.map { Dtw.distance(f, it) }.sorted()
+        val ds = distances(segment)
         if (ds.isEmpty()) return Double.POSITIVE_INFINITY
         return if (ds.size >= 3) (ds[0] + ds[1]) / 2 else ds[0]
+    }
+
+    /** Distance of [segment] to the closest template; used to reject a recording that is a different sound. */
+    fun distanceToNearest(segment: FloatArray): Double =
+        distances(segment).firstOrNull() ?: Double.POSITIVE_INFINITY
+
+    private fun distances(segment: FloatArray): List<Double> {
+        val f = mfcc.compute(Segmenter.trim(segment))
+        return feats.map { Dtw.distance(f, it) }.sorted()
     }
 
     fun matches(segment: FloatArray): Boolean = distance(segment) <= threshold
 
     companion object {
         const val MIN_SPREAD = 1.5
+
+        /** Safety cap: unrelated sounds sit far above this, so an inconsistent recording set cannot accept them. */
+        const val MAX_THRESHOLD = 6.0
+
+        /** A new recording farther than this from the nearest existing one is a different sound, not a repetition. */
+        const val MAX_TEMPLATE_DISTANCE = 10.0
     }
 }

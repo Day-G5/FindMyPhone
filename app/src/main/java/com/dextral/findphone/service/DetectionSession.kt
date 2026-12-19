@@ -93,6 +93,7 @@ class DetectionSession(
                     continue
                 }
                 val r = engine.process(buf)
+                if (!running) break // stopped while this block was being analysed: do not report a stale trigger
                 val now = SystemClock.elapsedRealtime()
                 if (r.triggered != null) onTrigger(r)
                 // Publish the meter at ~10 Hz, events immediately.

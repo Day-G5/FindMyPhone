@@ -61,9 +61,14 @@ would match "speech" rather than "this phrase", while DTW over MFCCs matches the
 which is heavy for continuous use on a Helio P35 class phone, while MFCC+DTW runs only on gated segments and adds zero APK size;
 (3) fully offline and inspectable, easy to unit test. Cost: it is speaker/sound dependent and weaker against noise, mitigated by
 cepstral mean normalisation, a 40 dB mel floor (so background noise in empty bands matters little), calibration from the spread
-of the 3 templates (threshold = mean pairwise template distance, at least 1.5, times a sensitivity factor 1.15-2.4) and a
-length-ratio constraint. YAMNet as a second check for whistle/clap was also skipped: the DSP detectors are cheap and the size/CPU
-budget is better spent elsewhere. It could be added later behind the same `DetectionEngine` interface.
+of the 3 templates (threshold = the closest pairwise template distance, at least 1.5, times a sensitivity factor 1.15-2.4,
+capped at 6 so one bad recording cannot make unrelated sounds match) and a length-ratio constraint. YAMNet as a second check
+for whistle/clap was also skipped: the DSP detectors are cheap and the size/CPU budget is better spent elsewhere. It could be
+added later behind the same `DetectionEngine` interface.
+
+Recording a sample rejects clips that are too quiet/short, clips with no quiet moment around the sound (steady background noise),
+and clips that are too far from the nearest existing sample (a different sound). This keeps the template set consistent, which
+is what the calibration above relies on.
 
 Features: 16 ms hop, 32 ms Hann frames, pre-emphasis 0.97, 24 mel bands (100 Hz-7 kHz), 12 cepstra (c1-c12), per-utterance mean removal.
 DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of the best two template distances is compared.
@@ -78,6 +83,7 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
 - The notification offers Stop and Pause 1 hour (pause releases the mic and sets an `AlarmManager.setAndAllowWhileIdle` timer that resumes
   from within the running service; Resume now is the same path). A partial wake lock (optional) keeps the CPU running with the screen off.
 - Settings changes (modes, sensitivities) restart the session inside the running service, so the Test screen sliders act live.
+  A trigger posted by a session that has since been stopped or replaced is ignored, so a restart cannot ring the alarm.
 - When charging/screen-on skipping applies, or while ringing, audio is read and discarded and the engine reset.
 
 ## Alarm

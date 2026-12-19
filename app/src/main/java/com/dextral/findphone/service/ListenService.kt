@@ -177,7 +177,7 @@ class ListenService : Service() {
         val s = DetectionSession(
             cfg,
             shouldProcess = { shouldProcess() },
-            onTrigger = { r -> main.post { onDetected(r) } },
+            onTrigger = { r -> main.post { if (session === holder[0]) onDetected(r) } },
             onError = { main.post { if (session === holder[0]) shutdown() } },
         )
         holder[0] = s

@@ -28,8 +28,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.audio.CustomSoundMatcher
 import com.dextral.findphone.audio.SAMPLE_RATE
 import com.dextral.findphone.audio.Segmenter
+import com.dextral.findphone.audio.Sensitivity
 import com.dextral.findphone.data.SampleStore
 import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
@@ -40,7 +42,7 @@ import kotlin.math.sqrt
 
 private const val RECORD_SECONDS = 3
 
-/** Records 2.5-3 s of audio, trims silence, returns null if it was too quiet or too short. */
+/** Records 2.5-3 s of audio and trims silence. Null when it is too quiet/short or is steady noise with no clear sound. */
 @SuppressLint("MissingPermission")
 private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withContext(Dispatchers.IO) {
     val total = SAMPLE_RATE * RECORD_SECONDS
@@ -70,8 +72,24 @@ private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withCo
     val trimmed = Segmenter.trim(out.copyOf(n))
     var peak = 0f
     for (v in trimmed) if (kotlin.math.abs(v) > peak) peak = kotlin.math.abs(v)
-    if (trimmed.size < SAMPLE_RATE / 4 || peak < 0.02f) null else trimmed
+    when {
+        trimmed.size < SAMPLE_RATE / 4 || peak < 0.02f -> null
+        // No quiet moment before/after: this is steady background noise, not a distinct sound.
+        trimmed.size >= (n * 0.95f).toInt() -> null
+        else -> trimmed
+    }
 }
+
+/** True when [candidate] is close enough to the samples already recorded to be the same sound. */
+private suspend fun matchesExisting(c: AppContainer, candidate: FloatArray, slot: Int): Boolean =
+    withContext(Dispatchers.IO) {
+        val others = (0 until SampleStore.SLOTS).filter { it != slot }.mapNotNull { c.samples.load(it) }
+        if (others.isEmpty()) true
+        else {
+            val matcher = CustomSoundMatcher(others, Sensitivity.customFactor(c.prefs.settings.value.customSens))
+            matcher.distanceToNearest(candidate) <= CustomSoundMatcher.MAX_TEMPLATE_DISTANCE
+        }
+    }
 
 @Composable
 fun SamplesScreen(c: AppContainer, onBack: () -> Unit) {
@@ -111,8 +129,16 @@ fun SamplesScreen(c: AppContainer, onBack: () -> Unit) {
                         recording = i; message = ""
                         scope.launch {
                             val r = recordSample { level = it }
-                            if (r == null) message = "That was too quiet or too short. Try again, closer to the microphone."
-                            else { c.samples.save(i, r); if (c.samples.count() >= 3) message = "All 3 recorded. Turn on \"My own sound\" on the home screen." }
+                            when {
+                                r == null -> message =
+                                    "No clear sound was recorded. Make your sound once, close to the microphone, in a quiet moment."
+                                !matchesExisting(c, r, i) -> message =
+                                    "That does not sound like your other recordings. Record the same sound or phrase again, or delete all recordings and start over."
+                                else -> {
+                                    c.samples.save(i, r)
+                                    if (c.samples.count() >= 3) message = "All 3 recorded. Turn on \"My own sound\" on the home screen."
+                                }
+                            }
                             recording = -1; level = 0f; version++
                         }
                     },

@@ -51,6 +51,37 @@ class CustomSoundTest {
         assertFalse(matcher.matches(TestSignals.sine(0.8, 2200.0, 0.3f)))
     }
 
+    @Test fun oneBadRecordingDoesNotMakeUnrelatedSoundsMatch() {
+        val good = templatesFor(wordA)
+        val clean = CustomSoundMatcher(good, Sensitivity.customFactor(50))
+        val withBad = CustomSoundMatcher(good + TestSignals.speechLike(1.0, 0.3f, 7), Sensitivity.customFactor(50))
+        assertEquals(clean.threshold, withBad.threshold, 1e-9)
+        assertFalse(withBad.matches(TestSignals.speechLike(0.8, 0.3f, 8)))
+        assertFalse(withBad.matches(TestSignals.noise(0.8, 0.05f, 9)))
+        assertTrue(withBad.matches(TestSignals.word(wordA, 0.18, 1.02, 0.005f, 21)))
+    }
+
+    @Test fun inconsistentRecordingsCannotOpenTheThreshold() {
+        val matcher = CustomSoundMatcher(
+            listOf(
+                TestSignals.word(wordA, 0.18),
+                TestSignals.word(wordB, 0.18),
+                TestSignals.noise(1.0, 0.1f, 3),
+            ),
+            Sensitivity.customFactor(100),
+        )
+        assertEquals(CustomSoundMatcher.MAX_THRESHOLD, matcher.threshold, 1e-9)
+        assertFalse(matcher.matches(TestSignals.speechLike(0.8, 0.3f, 4)))
+    }
+
+    @Test fun nearestDistanceFindsTheClosestRecording() {
+        val matcher = CustomSoundMatcher(templatesFor(wordA), Sensitivity.customFactor(50))
+        val probe = TestSignals.word(wordA, 0.18, 1.05, 0.005f, seed = 30)
+        assertTrue(matcher.distanceToNearest(probe) <= matcher.distance(probe) + 1e-9)
+        assertTrue(matcher.distanceToNearest(probe) <= CustomSoundMatcher.MAX_TEMPLATE_DISTANCE)
+        assertTrue(matcher.distanceToNearest(TestSignals.word(wordB, 0.18)) > CustomSoundMatcher.MAX_TEMPLATE_DISTANCE)
+    }
+
     @Test fun engineFindsTheSoundInAContinuousStream() {
         val cfg = EngineConfig(whistle = false, custom = true, customSens = 50, customTemplates = templatesFor(wordA))
         val bg = 0.0004f
