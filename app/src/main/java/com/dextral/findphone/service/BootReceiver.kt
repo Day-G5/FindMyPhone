@@ -24,8 +24,7 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val c = (context.applicationContext as FindPhoneApp).container
         if (!c.prefs.settings.value.resumeAfterBoot || !c.prefs.listeningWanted) return
-        // Opening the app after this reboot also resumes, in case the notification is denied or dismissed.
-        c.prefs.resumePending = true
+        // Opening the app after this reboot also resumes (see AppRoot), in case this notification is denied or dismissed.
         if (Build.VERSION.SDK_INT <= 29) {
             try { ListenService.start(context); return } catch (_: Exception) { /* fall through to the notification */ }
         }

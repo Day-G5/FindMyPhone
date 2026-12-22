@@ -55,13 +55,11 @@ fun BatteryContent(c: AppContainer) {
         ToggleRow("Not while in use", "Ignore sounds while the screen is on", s.skipWhenScreenOn) { v -> c.prefs.update { it.copy(skipWhenScreenOn = v) } }
         ToggleRow("Keep CPU awake", "Helps listening continue with the screen off; uses more battery", s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
         ToggleRow(
-            "Offer to resume after restart",
-            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot" else "Android 11+ needs you to open the app once after a reboot; a notification reminds you when notifications are allowed",
+            "Resume after restart",
+            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot"
+            else "Android 11+ needs you to open the app once after a reboot; a notification reminds you when notifications are allowed",
             s.resumeAfterBoot,
-        ) { v ->
-            c.prefs.update { it.copy(resumeAfterBoot = v) }
-            if (!v) c.prefs.resumePending = false
-        }
+        ) { v -> c.prefs.update { it.copy(resumeAfterBoot = v) } }
 
         Text("Battery help", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
         Text(

@@ -29,9 +29,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.ads.BannerAd
+import com.dextral.findphone.data.deviceBootCount
 import com.dextral.findphone.permissions.PermState
 import com.dextral.findphone.permissions.hasMic
 import com.dextral.findphone.permissions.notificationState
+import com.dextral.findphone.permissions.openFullScreenIntentSettings
 import com.dextral.findphone.permissions.openAppSettings
 import com.dextral.findphone.permissions.openNotificationSettings
 import com.dextral.findphone.permissions.permState
@@ -119,18 +121,32 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
         onSettings = { openNotificationSettings(ctx) },
         canAsk = Build.VERSION.SDK_INT >= 33,
     )
+    // Not a runtime permission: Android 14+ makes the user grant it in the special app access screen, so there is
+    // nothing to ask for, only somewhere to send them.
+    val fullScreenUi = PermUi(
+        state = if (fullScreenAllowed(ctx)) PermState.GRANTED else PermState.BLOCKED,
+        onAllow = { openFullScreenIntentSettings(ctx) },
+        onSettings = { openFullScreenIntentSettings(ctx) },
+        canAsk = false,
+    )
 
-    // Permissions also change outside the app (system settings, auto-reset of unused apps): re-read them on every
-    // resume and finish a start the user already asked for.
+    // Permissions also change outside the app (system settings, auto-reset of unused apps), and this is the only
+    // moment Android lets a microphone service start: re-read everything on resume, finish a start the user already
+    // asked for, and bring back a session that died while the app was in the background.
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                refreshPermissions()
-                if (mic == PermState.GRANTED && pendingStart) {
-                    pendingStart = false
-                    startListening()
-                }
+            if (event != Lifecycle.Event.ON_RESUME) return@LifecycleEventObserver
+            refreshPermissions()
+            if (mic != PermState.GRANTED) return@LifecycleEventObserver
+            if (pendingStart) {
+                pendingStart = false
+                startListening()
+            } else if (ListenState.run.value is RunState.Idle && c.prefs.listeningWanted) {
+                // Stop clears listeningWanted, so this never fights the user. A reboot is not a crash: there the
+                // "resume after restart" setting decides.
+                val rebooted = c.prefs.bootCount != deviceBootCount(ctx)
+                if (!rebooted || c.prefs.settings.value.resumeAfterBoot) startListening()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -179,11 +195,10 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
         )
     }
 
-    // The "tap to resume listening" notification after a reboot lands here: the user opened the app, so starting is allowed.
-    // Opening the app manually after a reboot also resumes when the boot receiver left a pending request.
+    // The "tap to resume listening" notification after a reboot lands here: an explicit request by the user, so it
+    // starts whatever the resume-after-restart setting says.
     LaunchedEffect(resumeRequested, mic) {
-        val pending = c.prefs.resumePending && settings.resumeAfterBoot && c.prefs.listeningWanted
-        if ((resumeRequested || pending) && mic == PermState.GRANTED && run is RunState.Idle) startListening()
+        if (resumeRequested && mic == PermState.GRANTED && ListenState.run.value is RunState.Idle) startListening()
     }
 
     fun leaveSettings() {
@@ -210,7 +225,7 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
                     c, run, listenError,
                     onToggle = { if (run is RunState.Idle) requestMic(thenStart = true) else ListenService.stop(ctx) },
                     onNav = ::navigate,
-                    mic = micUi, notifications = notifUi,
+                    mic = micUi, notifications = notifUi, fullScreen = fullScreenUi,
                 )
                 Screen.SAMPLES -> SamplesScreen(c, micAskUi) { screen = Screen.HOME }
                 Screen.SETTINGS -> SettingsScreen(c, activity, { leaveSettings() }, mic = micAskUi, notifications = notifUi)

@@ -61,7 +61,7 @@ fun ModeCard(
 @Composable
 fun HomeScreen(
     c: AppContainer, run: RunState, error: String?, onToggle: () -> Unit, onNav: (Screen) -> Unit,
-    mic: PermUi, notifications: PermUi,
+    mic: PermUi, notifications: PermUi, fullScreen: PermUi,
 ) {
     val s by c.prefs.settings.collectAsState()
     val samples = c.samples.count()
@@ -86,6 +86,14 @@ fun HomeScreen(
                 title = "Notifications are off",
                 body = "Without them you cannot see that listening is on, and you cannot stop or pause it from the notification shade.",
                 allowLabel = "Allow notifications", perm = notifications, urgent = false,
+            )
+        }
+
+        if (mic.state == PermState.GRANTED && fullScreen.state != PermState.GRANTED) {
+            PermissionCard(
+                title = "Full-screen alert is off",
+                body = "Android will not let the \"Found it!\" screen appear over the lock screen. The alarm still rings, vibrates and flashes, but you have to tap the notification to see it.",
+                allowLabel = "Open settings", perm = fullScreen, urgent = false,
             )
         }
 

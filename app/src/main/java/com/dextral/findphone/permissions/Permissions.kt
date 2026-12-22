@@ -67,6 +67,12 @@ fun openNotificationSettings(c: Context) {
     start(c, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, c.packageName))
 }
 
+/** Android 14+ full-screen intents are a "special app access" the app cannot request, only link to. */
+fun openFullScreenIntentSettings(c: Context) {
+    if (Build.VERSION.SDK_INT < 34) return
+    start(c, Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${c.packageName}")))
+}
+
 private fun start(c: Context, intent: Intent) {
     try {
         c.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

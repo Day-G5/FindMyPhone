@@ -27,6 +27,7 @@ import com.dextral.findphone.MainActivity
 import com.dextral.findphone.R
 import com.dextral.findphone.audio.FrameResult
 import com.dextral.findphone.data.Settings
+import com.dextral.findphone.data.deviceBootCount
 import com.dextral.findphone.permissions.hasMic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -148,7 +149,7 @@ class ListenService : Service() {
         begun = true
         sessionRetries = 0
         container.prefs.listeningWanted = true
-        container.prefs.resumePending = false
+        container.prefs.bootCount = deviceBootCount(this)
         settings = container.prefs.settings.value
         lastKey = settings.detectionKey()
         if (settings.keepCpuAwake) {
@@ -286,6 +287,7 @@ class ListenService : Service() {
             .setContentText("Your phone is ringing (${r.triggered?.name?.lowercase()} heard)")
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setFullScreenIntent(screen, true)
             .setContentIntent(screen)
@@ -320,10 +322,7 @@ class ListenService : Service() {
     private fun sessionFailure(): String = if (hasMic(this)) MSG_MIC_BUSY else MSG_NO_PERMISSION
 
     private fun shutdown(clearWanted: Boolean = true) {
-        if (clearWanted) {
-            container.prefs.listeningWanted = false
-            container.prefs.resumePending = false
-        }
+        if (clearWanted) container.prefs.listeningWanted = false
         stopAlarm()
         session?.stop(); session = null
         wakeLock?.release(); wakeLock = null

@@ -14,7 +14,7 @@ Package `com.dextral.findphone` and the name are placeholders (change `namespace
 - Per-mode sensitivity slider; **Test** screen with a live level meter and detection lights (works while the service runs).
 - Alarm: loud sound on the alarm stream (rings in silent/vibrate mode), blinking flashlight, vibration, full-screen "Found it!" with
   a huge STOP button, auto-stop after N seconds, ignores its own sound while ringing (+2.5 s cool-down).
-- Options: not while charging, not while the screen is on, keep CPU awake, offer to resume after reboot.
+- Options: not while charging, not while the screen is on, keep CPU awake, resume after reboot (on by default).
 - Battery help screen for ColorOS / MIUI / etc. (battery optimisation, auto-start, lock in Recents).
 - Permission handling that survives Android's rules: an explanation before the system dialog, a home-screen card for a missing
   permission, a direct link to the app settings once Android stops showing the dialog, and an automatic start when the user
@@ -47,8 +47,13 @@ noise, speech-like noise, clap timing window); `assembleDebug` succeeds.
 3. Alarm: volume, flashlight, vibration in silent mode; the full-screen "Found it!" over the lock screen (Android 9 opens it directly; 10+ uses a full-screen notification).
 4. Pause/Resume, Stop from the notification, auto-stop, the ignore-own-alarm cool-down.
 5. Custom sound: quality of matching with real recordings (recording needs the service stopped).
-6. Boot resume (Android 9-10: automatic; 11+: tap the "Phone restarted" notification or just open the app), consent form, ads, billing (needs a Play test track).
-7. Permissions: on a fresh install the explanation dialog appears before the system one; deny twice and the home card must offer
+6. Boot resume (Android 9-10: automatic; 11+: tap the "Phone restarted" notification or just open the app), and resume after the
+   service is killed in the background: start listening, let the OEM battery manager kill it, then open the app - it should come back
+   by itself unless you pressed Stop. Consent form, ads, billing (needs a Play test track).
+7. The "Found it!" screen over the lock screen: on Android 14+ check Settings -> Access says the full-screen alert is allowed, then
+   ring it with the screen off. With the alert off the alarm still rings, vibrates and flashes, and the notification opens the screen
+   when tapped.
+8. Permissions: on a fresh install the explanation dialog appears before the system one; deny twice and the home card must offer
    "Open settings", and returning after granting must start listening on its own. Also check the Access tab, and that a phone
    with the microphone blocked shows the reason instead of doing nothing.
 

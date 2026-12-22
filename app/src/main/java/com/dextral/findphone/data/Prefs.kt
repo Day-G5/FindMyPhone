@@ -33,15 +33,6 @@ class Prefs(context: Context) {
         set(v) { sp.edit().putBoolean("wanted", v).apply() }
 
     /**
-     * Set when a reboot happened while listening was wanted but the service could not be started from the
-     * background. The next time the app is opened it resumes listening even if the reminder notification was
-     * denied or dismissed. Cleared when listening actually starts or when the user stops it.
-     */
-    var resumePending: Boolean
-        get() = sp.getBoolean("resumePending", false)
-        set(v) { sp.edit().putBoolean("resumePending", v).apply() }
-
-    /**
      * True once the app has shown the system microphone dialog. `shouldShowRequestPermissionRationale` is false both
      * before the first request and after a permanent denial, so this is the only way to tell "not asked yet" from
      * "Android will never show it again".
@@ -49,6 +40,15 @@ class Prefs(context: Context) {
     var micAsked: Boolean
         get() = sp.getBoolean("micAsked", false)
         set(v) { sp.edit().putBoolean("micAsked", v).apply() }
+
+    /**
+     * Boot counter recorded when listening last started. Comparing it with [deviceBootCount] tells "the service died
+     * while the phone kept running" (resume, the user never asked to stop) from "the phone restarted" (the
+     * resume-after-restart setting decides).
+     */
+    var bootCount: Int
+        get() = sp.getInt("bootCount", -1)
+        set(v) { sp.edit().putInt("bootCount", v).apply() }
 
     /** Same as [micAsked], for the Android 13+ notification permission. */
     var notifAsked: Boolean
@@ -74,3 +74,9 @@ class Prefs(context: Context) {
         )
     }
 }
+
+/** Global boot counter, incremented by the system on every restart. -1 when the setting cannot be read. */
+fun deviceBootCount(context: Context): Int =
+    android.provider.Settings.Global.getInt(
+        context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1,
+    )

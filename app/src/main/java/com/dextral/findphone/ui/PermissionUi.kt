@@ -1,5 +1,8 @@
 package com.dextral.findphone.ui
 
+import android.app.NotificationManager
+import android.content.Context
+import android.os.Build
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,10 +15,18 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dextral.findphone.permissions.PermState
 
 /** A permission as the UI shows it: what state it is in and the two actions that can change it. */
@@ -79,4 +90,24 @@ fun PermissionRow(title: String, note: String, perm: PermUi, allowLabel: String)
             }
         }
     }
+}
+
+/**
+ * Full-screen-intent state (Android 14+), re-read on resume because the user grants it in the system settings. Below
+ * Android 14 there is no such restriction, so it always reports true.
+ */
+@Composable
+fun fullScreenAllowed(ctx: Context): Boolean {
+    if (Build.VERSION.SDK_INT < 34) return true
+    val manager = ctx.getSystemService(NotificationManager::class.java)
+    var allowed by remember { mutableStateOf(manager.canUseFullScreenIntent()) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) allowed = manager.canUseFullScreenIntent()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return allowed
 }

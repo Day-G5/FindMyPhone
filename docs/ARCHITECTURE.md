@@ -82,8 +82,8 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
   why in `ListenState.error` and shuts down: the home screen shows the reason next to the Start button, because a silent
   failure is indistinguishable from "the user never pressed Start".
 - **Boot:** Android 9-10 can start it from `BOOT_COMPLETED` directly. Android 11+ cannot (and Android 14 throws for microphone FGS from
-  boot), so `BootReceiver` sets a pending-resume flag and posts a "Tap to resume listening" notification; the user must open the app once
-  after each reboot. Opening the app manually also resumes when that flag is set, so the feature still works if notifications are denied.
+  boot), so `BootReceiver` posts a "Tap to resume listening" notification; the user must open the app once after each reboot, which
+  resumes listening by itself. That path does not depend on the notification, so it still works when notifications are denied.
 - The notification offers Stop and Pause 1 hour (pause releases the mic and sets an `AlarmManager.setAndAllowWhileIdle` timer that resumes
   from within the running service; Resume now is the same path). A partial wake lock (optional) keeps the CPU running with the screen off.
 - Settings changes (modes, sensitivities) restart the session inside the running service, so the Test screen sliders act live.
@@ -91,6 +91,24 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
 - If the microphone stream fails (some phones drop it when the alarm starts), the service rebuilds the session instead of
   silently ending listening; it waits until the alarm is over and retries a few times before giving up.
 - When charging/screen-on skipping applies, or while ringing, audio is read and discarded and the engine reset.
+
+## Staying on
+
+The intended use is "leave it listening until I lose the phone", so listening is continuous by design: no timeout on the microphone
+foreground-service type, `START_STICKY`, an optional partial wake lock (on by default) and the skip-when-charging/screen-on rules off by
+default. Stop and Pause are the only things that end it, and `listeningWanted` records the user's intent so the app can restore it.
+
+A microphone foreground service may only start while the app is visible, so there are exactly two moments the app can come back by
+itself, and both are handled on `ON_RESUME`:
+
+- The user asked to start (tapped Start, or a permission grant arrived late): `pendingStart`.
+- A session died while the phone kept running (OEM battery killer, crash, system reclaim) and the user never pressed Stop:
+  `listeningWanted` is still true. A stored boot counter tells this apart from a reboot, where the "resume after restart" setting
+  (on by default) decides instead - a reboot is not a crash, and the setting has to stay honest.
+
+Anything else (the app is force-stopped, or the service dies while the app is never opened again) cannot be recovered by the app:
+Android will not let it start a microphone service from the background. A periodic `AlarmManager` nudge could only post a notification,
+not restart listening, which is why there is none.
 
 ## Permissions
 
@@ -108,8 +126,9 @@ Android 11+, or "Don't ask again" on 6-10), and after that the system answers `d
 - `POST_NOTIFICATIONS` is asked for separately and only after listening starts: it is not needed to listen, only to see and
   stop it from the shade. On Android 12 and below notifications are a plain settings toggle, so the state there is either
   GRANTED or BLOCKED (see `NotificationManagerCompat.areNotificationsEnabled`).
-- The home screen shows a card for every missing permission, and Settings -> Access repeats them with the full-screen-intent
-  state (Android 14+, which the app cannot request, only link to).
+- The home screen shows a card for every missing permission, and Settings -> Access repeats them. Full-screen intents (Android 14+)
+  are a "special app access" the app cannot request, only link to, so that one is a plain card with a settings link rather than a
+  request; without it the alarm still rings but cannot wake the screen over the lock screen.
 
 ## Alarm
 

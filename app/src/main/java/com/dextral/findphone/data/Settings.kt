@@ -23,7 +23,7 @@ data class Settings(
     val skipWhenCharging: Boolean = false,
     val skipWhenScreenOn: Boolean = false,
     val keepCpuAwake: Boolean = true,
-    val resumeAfterBoot: Boolean = false,
+    val resumeAfterBoot: Boolean = true,
 ) {
     /** Fields that change what the detection engine does; the service restarts its session when this changes. */
     fun detectionKey(): List<Any> = listOf(whistle, clap, custom, whistleSens, clapSens, customSens, clapCount)

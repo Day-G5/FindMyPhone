@@ -4,9 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
-import android.os.Build
-import android.app.NotificationManager
-import android.provider.Settings as AndroidSettings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -41,12 +38,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.BuildConfig
 import com.dextral.findphone.data.AlarmSound
+import com.dextral.findphone.permissions.openFullScreenIntentSettings
 import com.dextral.findphone.service.AlarmController
 
 @Composable
@@ -152,23 +147,6 @@ fun SettingsScreen(
     }
 }
 
-/** Full-screen-intent state: an Android 14+ permission the app cannot request, only link to. */
-@Composable
-private fun fullScreenAllowed(ctx: android.content.Context): Boolean {
-    if (Build.VERSION.SDK_INT < 34) return true
-    val manager = ctx.getSystemService(NotificationManager::class.java)
-    var allowed by remember { mutableStateOf(manager.canUseFullScreenIntent()) }
-    val owner = LocalLifecycleOwner.current
-    DisposableEffect(owner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) allowed = manager.canUseFullScreenIntent()
-        }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
-    }
-    return allowed
-}
-
 @Composable
 fun PermissionsContent(mic: PermUi, notifications: PermUi) {
     val ctx = LocalContext.current
@@ -203,12 +181,9 @@ fun PermissionsContent(mic: PermUi, notifications: PermUi) {
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
             )
             if (!fullScreen) {
-                Button(
-                    onClick = {
-                        ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
-                    },
-                    modifier = Modifier.padding(top = 4.dp),
-                ) { Text("Open settings") }
+                Button(onClick = { openFullScreenIntentSettings(ctx) }, modifier = Modifier.padding(top = 4.dp)) {
+                    Text("Open settings")
+                }
             }
         }
 
