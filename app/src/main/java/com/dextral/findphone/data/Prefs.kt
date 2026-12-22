@@ -41,6 +41,20 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("resumePending", false)
         set(v) { sp.edit().putBoolean("resumePending", v).apply() }
 
+    /**
+     * True once the app has shown the system microphone dialog. `shouldShowRequestPermissionRationale` is false both
+     * before the first request and after a permanent denial, so this is the only way to tell "not asked yet" from
+     * "Android will never show it again".
+     */
+    var micAsked: Boolean
+        get() = sp.getBoolean("micAsked", false)
+        set(v) { sp.edit().putBoolean("micAsked", v).apply() }
+
+    /** Same as [micAsked], for the Android 13+ notification permission. */
+    var notifAsked: Boolean
+        get() = sp.getBoolean("notifAsked", false)
+        set(v) { sp.edit().putBoolean("notifAsked", v).apply() }
+
     private fun read(): Settings {
         val d = Settings()
         return Settings(

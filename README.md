@@ -16,6 +16,9 @@ Package `com.dextral.findphone` and the name are placeholders (change `namespace
   a huge STOP button, auto-stop after N seconds, ignores its own sound while ringing (+2.5 s cool-down).
 - Options: not while charging, not while the screen is on, keep CPU awake, offer to resume after reboot.
 - Battery help screen for ColorOS / MIUI / etc. (battery optimisation, auto-start, lock in Recents).
+- Permission handling that survives Android's rules: an explanation before the system dialog, a home-screen card for a missing
+  permission, a direct link to the app settings once Android stops showing the dialog, and an automatic start when the user
+  comes back from granting it. Notifications are asked for separately, after listening starts.
 
 ## Build
 
@@ -45,6 +48,9 @@ noise, speech-like noise, clap timing window); `assembleDebug` succeeds.
 4. Pause/Resume, Stop from the notification, auto-stop, the ignore-own-alarm cool-down.
 5. Custom sound: quality of matching with real recordings (recording needs the service stopped).
 6. Boot resume (Android 9-10: automatic; 11+: tap the "Phone restarted" notification or just open the app), consent form, ads, billing (needs a Play test track).
+7. Permissions: on a fresh install the explanation dialog appears before the system one; deny twice and the home card must offer
+   "Open settings", and returning after granting must start listening on its own. Also check the Access tab, and that a phone
+   with the microphone blocked shows the reason instead of doing nothing.
 
 ## Play notes
 

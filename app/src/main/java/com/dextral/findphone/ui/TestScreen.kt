@@ -21,8 +21,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.audio.CustomSoundMatcher
 import com.dextral.findphone.audio.Sensitivity
+import com.dextral.findphone.permissions.hasMic
 import com.dextral.findphone.service.DetectionSession
 import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
@@ -51,11 +54,13 @@ private fun Indicator(label: String, lit: Boolean, detail: String = "") {
  * otherwise it opens the microphone itself (only while this tab is open, nothing rings).
  */
 @Composable
-fun TestContent(c: AppContainer) {
+fun TestContent(c: AppContainer, mic: PermUi) {
     val ctx = LocalContext.current
     val s by c.prefs.settings.collectAsState()
     val run by ListenState.run.collectAsState()
     val live by ListenState.live.collectAsState()
+    val listenError by ListenState.error.collectAsState()
+    var micFailed by remember { mutableStateOf(false) }
     val now by produceState(SystemClock.elapsedRealtime()) { while (true) { value = SystemClock.elapsedRealtime(); delay(100) } }
     val templates = remember { c.samples.loadAll() }
     val customLimit = remember(templates, s.customSens) {
@@ -65,8 +70,10 @@ fun TestContent(c: AppContainer) {
 
     DisposableEffect(own, s.detectionKey(), hasMic(ctx)) {
         var session: DetectionSession? = null
+        micFailed = false
         if (own && hasMic(ctx)) {
-            session = DetectionSession(s.toEngineConfig(templates)).also { it.start() }
+            val detector = DetectionSession(s.toEngineConfig(templates))
+            if (detector.start()) session = detector else micFailed = true
         }
         onDispose { session?.stop() }
     }
@@ -75,8 +82,26 @@ fun TestContent(c: AppContainer) {
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Text("Test and tune", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        if (!hasMic(ctx)) {
+            PermissionRow(
+                "Microphone permission needed",
+                "The meter and the detection lights need the microphone. Audio is analysed on this phone and never leaves it.",
+                mic, "Allow microphone",
+            )
+        }
+        if (micFailed) {
+            Text(
+                "The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant).",
+                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+        val problem = listenError
+        if (problem != null) {
+            Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+        }
         when {
-            !hasMic(ctx) && own -> Text("Allow microphone access first (start listening once from the home screen).")
+            !hasMic(ctx) && own -> Text("Allow the microphone above to see the meter.")
             !own -> Text("Using the running listener. Changes to sensitivity apply immediately.", style = MaterialTheme.typography.bodySmall)
             else -> Text("Nothing will ring while you test. Make your sound and watch the lights.", style = MaterialTheme.typography.bodySmall)
         }

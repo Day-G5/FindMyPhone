@@ -1,0 +1,82 @@
+package com.dextral.findphone.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.dextral.findphone.permissions.PermState
+
+/** A permission as the UI shows it: what state it is in and the two actions that can change it. */
+data class PermUi(
+    val state: PermState,
+    val onAllow: () -> Unit,
+    val onSettings: () -> Unit,
+    /** False when the platform has no runtime dialog at all (notifications before Android 13), so asking again is pointless. */
+    val canAsk: Boolean = true,
+)
+
+/**
+ * Home screen card for a missing permission. [urgent] marks the ones that stop the app working (the microphone) so
+ * they stand out from the ones that only cost the user control (notifications).
+ */
+@Composable
+fun PermissionCard(title: String, body: String, allowLabel: String, perm: PermUi, urgent: Boolean) {
+    val blocked = perm.state == PermState.BLOCKED
+    Card(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+        colors = if (urgent) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+        else CardDefaults.cardColors(),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(onClick = if (blocked) perm.onSettings else perm.onAllow) {
+                    Text(if (blocked) "Open settings" else allowLabel)
+                }
+                // "Ask again" stays available because Android 11+ revokes permissions of long-unused apps, which can
+                // leave a stale "blocked" verdict while the system would still show the dialog.
+                if (blocked && perm.canAsk) TextButton(onClick = perm.onAllow) { Text("Ask again") }
+            }
+        }
+    }
+}
+
+/** Settings row: the same information in one compact block, for the Access tab. */
+@Composable
+fun PermissionRow(title: String, note: String, perm: PermUi, allowLabel: String) {
+    val blocked = perm.state == PermState.BLOCKED
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(
+            when (perm.state) {
+                PermState.GRANTED -> "Allowed"
+                PermState.CAN_ASK -> "Not allowed"
+                PermState.BLOCKED -> "Blocked by Android"
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = if (perm.state == PermState.GRANTED) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+        )
+        Text(note, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp))
+        if (perm.state != PermState.GRANTED) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                Button(onClick = if (blocked) perm.onSettings else perm.onAllow) {
+                    Text(if (blocked) "Open settings" else allowLabel)
+                }
+                if (blocked && perm.canAsk) TextButton(onClick = perm.onAllow) { Text("Ask again") }
+            }
+        }
+    }
+}

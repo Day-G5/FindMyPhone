@@ -41,6 +41,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.BuildConfig
 import com.dextral.findphone.data.AlarmSound
@@ -106,12 +109,6 @@ fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
         )
 
-        if (Build.VERSION.SDK_INT >= 34 && !ctx.getSystemService(NotificationManager::class.java).canUseFullScreenIntent()) {
-            OutlinedButton(onClick = {
-                ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
-            }) { Text("Allow full-screen alert on lock screen") }
-        }
-
         Text("Ads", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
         if (adsRemoved) Text("Ads removed. Thank you!")
         else Button(onClick = { c.billing.purchase(activity) }) { Text("Remove ads" + (price?.let { " ($it)" } ?: "")) }
@@ -125,7 +122,10 @@ fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
 }
 
 @Composable
-fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> Unit) {
+fun SettingsScreen(
+    c: AppContainer, activity: ComponentActivity, onBack: () -> Unit,
+    mic: PermUi, notifications: PermUi,
+) {
     var tab by rememberSaveable { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -139,13 +139,82 @@ fun SettingsScreen(c: AppContainer, activity: ComponentActivity, onBack: () -> U
             Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Test") })
             Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Alarm") })
             Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Battery") })
+            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Access") })
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
-                0 -> TestContent(c)
+                0 -> TestContent(c, mic)
                 1 -> AlarmSettingsContent(c, activity)
-                else -> BatteryContent(c)
+                2 -> BatteryContent(c)
+                else -> PermissionsContent(mic, notifications)
             }
         }
+    }
+}
+
+/** Full-screen-intent state: an Android 14+ permission the app cannot request, only link to. */
+@Composable
+private fun fullScreenAllowed(ctx: android.content.Context): Boolean {
+    if (Build.VERSION.SDK_INT < 34) return true
+    val manager = ctx.getSystemService(NotificationManager::class.java)
+    var allowed by remember { mutableStateOf(manager.canUseFullScreenIntent()) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) allowed = manager.canUseFullScreenIntent()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    return allowed
+}
+
+@Composable
+fun PermissionsContent(mic: PermUi, notifications: PermUi) {
+    val ctx = LocalContext.current
+    val fullScreen = fullScreenAllowed(ctx)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+        Text("Permissions", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        Text(
+            "Android only shows each request a limited number of times. When it stops asking, the button below opens the app settings instead.",
+            style = MaterialTheme.typography.bodySmall,
+        )
+
+        PermissionRow(
+            "Microphone",
+            "Hears your whistle, claps or recorded sound. Nothing can start without it. Audio is analysed on this phone and never leaves it.",
+            mic, "Allow microphone",
+        )
+        PermissionRow(
+            "Notifications",
+            "Shows what listening is doing and lets you stop or pause it from the shade. Listening still works without them, but you cannot see it is on.",
+            notifications, "Allow notifications",
+        )
+
+        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text("Full-screen alert", style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (fullScreen) "Allowed" else "Not allowed",
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (fullScreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+            )
+            Text(
+                "Lets the \"Found it!\" screen appear over the lock screen when the alarm rings.",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
+            )
+            if (!fullScreen) {
+                Button(
+                    onClick = {
+                        ctx.startActivity(Intent(AndroidSettings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:${ctx.packageName}")))
+                    },
+                    modifier = Modifier.padding(top = 4.dp),
+                ) { Text("Open settings") }
+            }
+        }
+
+        Text(
+            "Battery and autostart options are in the Battery tab.",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp),
+        )
     }
 }

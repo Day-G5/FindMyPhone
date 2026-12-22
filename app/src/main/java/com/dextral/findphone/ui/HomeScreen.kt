@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.permissions.PermState
 import com.dextral.findphone.service.RunState
 
 @Composable
@@ -58,13 +59,34 @@ fun ModeCard(
 }
 
 @Composable
-fun HomeScreen(c: AppContainer, run: RunState, onToggle: () -> Unit, onNav: (Screen) -> Unit) {
+fun HomeScreen(
+    c: AppContainer, run: RunState, error: String?, onToggle: () -> Unit, onNav: (Screen) -> Unit,
+    mic: PermUi, notifications: PermUi,
+) {
     val s by c.prefs.settings.collectAsState()
     val samples = c.samples.count()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Find My Phone", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             TextButton(onClick = { onNav(Screen.SETTINGS) }) { Text("Settings") }
+        }
+
+        if (mic.state != PermState.GRANTED) {
+            PermissionCard(
+                title = "Microphone permission needed",
+                body = if (mic.state == PermState.BLOCKED)
+                    "Android will not show the permission request again. Allow the microphone in the app settings, then come back: listening starts by itself."
+                else "Find My Phone listens for your whistle, your claps or the sound you recorded. Audio is analysed on this phone and never leaves it.",
+                allowLabel = "Allow microphone", perm = mic, urgent = true,
+            )
+        }
+        // Only once listening is on: the notification is how the user sees it and stops it from the shade.
+        if (mic.state == PermState.GRANTED && notifications.state != PermState.GRANTED && run !is RunState.Idle) {
+            PermissionCard(
+                title = "Notifications are off",
+                body = "Without them you cannot see that listening is on, and you cannot stop or pause it from the notification shade.",
+                allowLabel = "Allow notifications", perm = notifications, urgent = false,
+            )
         }
 
         Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
@@ -79,6 +101,9 @@ fun HomeScreen(c: AppContainer, run: RunState, onToggle: () -> Unit, onNav: (Scr
                     if (run is RunState.Idle) "Choose how to call your phone, then start listening." else "Whistle, clap or play your sound and the phone rings.",
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp),
                 )
+                if (error != null) {
+                    Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                }
                 Button(onClick = onToggle, enabled = s.anyMode || run !is RunState.Idle, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                     Text(if (run is RunState.Idle) "Start listening" else "Stop listening")
                 }

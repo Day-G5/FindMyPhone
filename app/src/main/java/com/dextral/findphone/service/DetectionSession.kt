@@ -38,6 +38,12 @@ object ListenState {
     val run = MutableStateFlow<RunState>(RunState.Idle)
     val ringing = MutableStateFlow(false)
     val live = MutableStateFlow(Live())
+
+    /**
+     * Why listening could not start (permission missing, microphone busy). Without it a failed start is
+     * indistinguishable from "the user never pressed Start". Cleared on the next attempt.
+     */
+    val error = MutableStateFlow<String?>(null)
 }
 
 /**

@@ -33,6 +33,7 @@ import com.dextral.findphone.audio.SAMPLE_RATE
 import com.dextral.findphone.audio.Segmenter
 import com.dextral.findphone.audio.Sensitivity
 import com.dextral.findphone.data.SampleStore
+import com.dextral.findphone.permissions.hasMic
 import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
 import kotlinx.coroutines.Dispatchers
@@ -42,9 +43,20 @@ import kotlin.math.sqrt
 
 private const val RECORD_SECONDS = 3
 
-/** Records 2.5-3 s of audio and trims silence. Null when it is too quiet/short or is steady noise with no clear sound. */
+/** What one recording attempt produced: a usable clip, a microphone that would not open, or an unclear clip. */
+private sealed interface Take {
+    class Ok(val pcm: FloatArray) : Take
+
+    /** The recorder could not be opened at all: another app holds the microphone, or the permission went away. */
+    data object NoMic : Take
+
+    /** The recorder worked, but the clip was too quiet, too short, or had no quiet moment around the sound. */
+    data object Unclear : Take
+}
+
+/** Records 2.5-3 s of audio and trims silence. */
 @SuppressLint("MissingPermission")
-private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withContext(Dispatchers.IO) {
+private suspend fun recordSample(onLevel: (Float) -> Unit): Take = withContext(Dispatchers.IO) {
     val total = SAMPLE_RATE * RECORD_SECONDS
     val minBuf = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT)
     val out = FloatArray(total)
@@ -52,7 +64,7 @@ private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withCo
     var rec: AudioRecord? = null
     try {
         rec = AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, maxOf(minBuf, 16384))
-        if (rec.state != AudioRecord.STATE_INITIALIZED) return@withContext null
+        if (rec.state != AudioRecord.STATE_INITIALIZED) return@withContext Take.NoMic
         val buf = ShortArray(1600)
         rec.startRecording()
         while (n < total) {
@@ -64,7 +76,7 @@ private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withCo
             n += got
         }
     } catch (e: Exception) {
-        return@withContext null // microphone busy or unavailable
+        return@withContext Take.NoMic // microphone busy or unavailable
     } finally {
         try { rec?.stop() } catch (_: Exception) {}
         rec?.release()
@@ -73,10 +85,10 @@ private suspend fun recordSample(onLevel: (Float) -> Unit): FloatArray? = withCo
     var peak = 0f
     for (v in trimmed) if (kotlin.math.abs(v) > peak) peak = kotlin.math.abs(v)
     when {
-        trimmed.size < SAMPLE_RATE / 4 || peak < 0.02f -> null
+        trimmed.size < SAMPLE_RATE / 4 || peak < 0.02f -> Take.Unclear
         // No quiet moment before/after: this is steady background noise, not a distinct sound.
-        trimmed.size >= (n * 0.95f).toInt() -> null
-        else -> trimmed
+        trimmed.size >= (n * 0.95f).toInt() -> Take.Unclear
+        else -> Take.Ok(trimmed)
     }
 }
 
@@ -92,7 +104,7 @@ private suspend fun matchesExisting(c: AppContainer, candidate: FloatArray, slot
     }
 
 @Composable
-fun SamplesScreen(c: AppContainer, onBack: () -> Unit) {
+fun SamplesScreen(c: AppContainer, mic: PermUi, onBack: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) } // bump to refresh the slot list
@@ -111,7 +123,13 @@ fun SamplesScreen(c: AppContainer, onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
         )
         if (listening) Text("Stop listening on the home screen first: the microphone can only be used for one thing at a time.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
-        if (!hasMic(ctx)) Text("Microphone permission is needed. Start listening once from the home screen to grant it.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+        if (!hasMic(ctx)) {
+            PermissionRow(
+                "Microphone permission needed",
+                "Recording your sound needs the microphone. Audio is analysed on this phone and never leaves it.",
+                mic, "Allow microphone",
+            )
+        }
 
         for (i in 0 until SampleStore.SLOTS) {
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -128,15 +146,18 @@ fun SamplesScreen(c: AppContainer, onBack: () -> Unit) {
                     onClick = {
                         recording = i; message = ""
                         scope.launch {
-                            val r = recordSample { level = it }
-                            when {
-                                r == null -> message =
+                            when (val take = recordSample { level = it }) {
+                                Take.NoMic -> message =
+                                    "The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant). Close it and try again."
+                                Take.Unclear -> message =
                                     "No clear sound was recorded. Make your sound once, close to the microphone, in a quiet moment."
-                                !matchesExisting(c, r, i) -> message =
-                                    "That does not sound like your other recordings. Record the same sound or phrase again, or delete all recordings and start over."
-                                else -> {
-                                    c.samples.save(i, r)
-                                    if (c.samples.count() >= 3) message = "All 3 recorded. Turn on \"My own sound\" on the home screen."
+                                is Take.Ok -> when {
+                                    !matchesExisting(c, take.pcm, i) -> message =
+                                        "That does not sound like your other recordings. Record the same sound or phrase again, or delete all recordings and start over."
+                                    else -> {
+                                        c.samples.save(i, take.pcm)
+                                        if (c.samples.count() >= 3) message = "All 3 recorded. Turn on \"My own sound\" on the home screen."
+                                    }
                                 }
                             }
                             recording = -1; level = 0f; version++

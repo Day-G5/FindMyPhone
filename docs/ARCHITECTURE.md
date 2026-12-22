@@ -22,8 +22,9 @@ com.dextral.findphone
 │   ├── AlarmController.kt          AudioTrack/MediaPlayer on USAGE_ALARM, torch blinking, vibration, auto-stop
 │   └── BootReceiver.kt             optional resume after reboot
 ├── data/   Settings, Prefs (SharedPreferences -> StateFlow), SampleStore (the user's 3 samples, private files)
+├── permissions/ PermState, hasMic/notificationState, settings intents: the only place that reads permission state
 ├── ads/ billing/                   AdMob + UMP, interstitial frequency cap; Play Billing "remove ads" (copied from UnitConverter)
-└── ui/     AppRoot, HomeScreen, TestScreen, SamplesScreen, SettingsScreen, BatteryScreen
+└── ui/     AppRoot, HomeScreen, TestScreen, SamplesScreen, SettingsScreen, BatteryScreen, PermissionUi
 ```
 
 ## Audio pipeline and CPU budget
@@ -77,7 +78,9 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
 
 - `ListenService` has `foregroundServiceType="microphone"`. Since Android 11 a microphone FGS may only start while the app is
   visible (or from a user-tapped notification), so `ListenService.start` is called only from the Start button (or the
-  tap-to-resume notification that opens the app). If `startForeground` throws, the service shuts down quietly.
+  tap-to-resume notification that opens the app). If `startForeground` or the first `AudioRecord` fails, the service reports
+  why in `ListenState.error` and shuts down: the home screen shows the reason next to the Start button, because a silent
+  failure is indistinguishable from "the user never pressed Start".
 - **Boot:** Android 9-10 can start it from `BOOT_COMPLETED` directly. Android 11+ cannot (and Android 14 throws for microphone FGS from
   boot), so `BootReceiver` sets a pending-resume flag and posts a "Tap to resume listening" notification; the user must open the app once
   after each reboot. Opening the app manually also resumes when that flag is set, so the feature still works if notifications are denied.
@@ -88,6 +91,25 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
 - If the microphone stream fails (some phones drop it when the alarm starts), the service rebuilds the session instead of
   silently ending listening; it waits until the alarm is over and retries a few times before giving up.
 - When charging/screen-on skipping applies, or while ringing, audio is read and discarded and the engine reset.
+
+## Permissions
+
+The microphone is the only thing that can stop the app working, and Android gives an app very little room to recover:
+`shouldShowRequestPermissionRationale` is false both before the first request and after a permanent denial (two denials on
+Android 11+, or "Don't ask again" on 6-10), and after that the system answers `denied` without showing anything at all. So:
+
+- `PermState` (GRANTED / CAN_ASK / BLOCKED) is derived from the grant, `shouldShowRequestPermissionRationale`, and a persisted
+  `micAsked`/`notifAsked` flag that distinguishes "never asked" from "blocked". The truth table is unit tested.
+- The app explains the microphone before the system dialog (a Compose `AlertDialog`), and when the state is BLOCKED it never
+  calls `requestPermissions` again: it offers the app settings plus an "Ask again" escape, because Android 11+ auto-resets the
+  permissions of long-unused apps and can leave a stale "blocked" verdict behind.
+- Permission state is re-read on every `ON_RESUME`; a start the user already asked for is completed as soon as the grant
+  arrives, so granting in the system settings and pressing Back starts listening without another tap.
+- `POST_NOTIFICATIONS` is asked for separately and only after listening starts: it is not needed to listen, only to see and
+  stop it from the shade. On Android 12 and below notifications are a plain settings toggle, so the state there is either
+  GRANTED or BLOCKED (see `NotificationManagerCompat.areNotificationsEnabled`).
+- The home screen shows a card for every missing permission, and Settings -> Access repeats them with the full-screen-intent
+  state (Android 14+, which the app cannot request, only link to).
 
 ## Alarm
 

@@ -27,6 +27,7 @@ import com.dextral.findphone.MainActivity
 import com.dextral.findphone.R
 import com.dextral.findphone.audio.FrameResult
 import com.dextral.findphone.data.Settings
+import com.dextral.findphone.permissions.hasMic
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,13 +89,14 @@ class ListenService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action != ACTION_STOP_ALARM) ListenState.error.value = null // a new attempt clears the last failure
         when (intent?.action) {
             ACTION_STOP -> { shutdown(); return START_NOT_STICKY }
             ACTION_PAUSE -> { enterForeground(); pauseListening(); return START_STICKY }
             ACTION_RESUME -> { enterForeground(); resumeListening(); return START_STICKY }
             ACTION_STOP_ALARM -> { stopAlarm(); return START_STICKY }
             else -> {
-                if (!enterForeground()) { shutdown(clearWanted = false); return START_NOT_STICKY } // keep the resume preference
+                if (!enterForeground()) { failStart(foregroundFailure()); return START_NOT_STICKY }
                 if (!begun) beginListening()
             }
         }
@@ -153,8 +155,9 @@ class ListenService : Service() {
             wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
                 .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "findphone:listen").apply { setReferenceCounted(false); acquire() }
         }
-        if (!startSession()) { shutdown(); return }
+        if (!startSession()) { failStart(sessionFailure()); return }
         ListenState.run.value = RunState.Listening
+        ListenState.error.value = null
         refreshNotification()
         // Collect every value, including the current one: dropping the first emission could lose a change made
         // while startSession() was still running, leaving a stale "skip while screen on/charging" flag behind.
@@ -216,7 +219,7 @@ class ListenService : Service() {
             if (ListenState.run.value !is RunState.Listening) return@postDelayed
             if (ListenState.ringing.value) { scheduleSessionRestart(); return@postDelayed }
             if (!startSession()) {
-                if (++sessionRetries >= MAX_SESSION_RETRIES) shutdown() else scheduleSessionRestart()
+                if (++sessionRetries >= MAX_SESSION_RETRIES) failStart(sessionFailure()) else scheduleSessionRestart()
             }
         }, SESSION_RETRY_MS)
     }
@@ -241,8 +244,9 @@ class ListenService : Service() {
         if (ListenState.run.value !is RunState.Paused) return
         (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(resumeBroadcast())
         sessionRetries = 0
-        if (!startSession()) { shutdown(); return }
+        if (!startSession()) { failStart(sessionFailure()); return }
         ListenState.run.value = RunState.Listening
+        ListenState.error.value = null
         refreshNotification()
     }
 
@@ -302,6 +306,19 @@ class ListenService : Service() {
         }
     }
 
+    /**
+     * Listening did not start. Report why instead of leaving the UI looking idle: a missing permission or a microphone
+     * held by another app is otherwise indistinguishable from "the user never pressed Start".
+     */
+    private fun failStart(message: String) {
+        ListenState.error.value = message
+        shutdown(clearWanted = false) // keep the user's intent: the next attempt or a resume may well succeed
+    }
+
+    private fun foregroundFailure(): String = if (hasMic(this)) MSG_BLOCKED else MSG_NO_PERMISSION
+
+    private fun sessionFailure(): String = if (hasMic(this)) MSG_MIC_BUSY else MSG_NO_PERMISSION
+
     private fun shutdown(clearWanted: Boolean = true) {
         if (clearWanted) {
             container.prefs.listeningWanted = false
@@ -343,11 +360,22 @@ class ListenService : Service() {
         private const val SESSION_RETRY_MS = 1000L
         private const val MAX_SESSION_RETRIES = 3
         private const val HEALTHY_SESSION_MS = 5000L
+        private const val MSG_NO_PERMISSION = "Microphone permission is missing. Allow it, then try again."
+        private const val MSG_BLOCKED = "Android blocked the microphone service. Keep the app open and try again."
+        private const val MSG_MIC_BUSY =
+            "The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant). " +
+                "Close it and try again."
         private val PI_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
         /** Start listening. Call ONLY from a user action while the app is visible (Android 11+ microphone rule). */
         fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, ListenService::class.java))
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, ListenService::class.java))
+            } catch (_: Exception) {
+                // Android 12+ throws when the app is not in a state that allows a foreground start; the home screen
+                // shows the reason instead of the app dying here.
+                ListenState.error.value = MSG_BLOCKED
+            }
         }
 
         fun stop(context: Context) = send(context, ACTION_STOP)
@@ -356,7 +384,11 @@ class ListenService : Service() {
         private fun send(context: Context, action: String) {
             // The service is already running when these are used; if not, there is nothing to do.
             if (ListenState.run.value is RunState.Idle && action != ACTION_STOP) return
-            context.startService(Intent(context, ListenService::class.java).setAction(action))
+            try {
+                context.startService(Intent(context, ListenService::class.java).setAction(action))
+            } catch (_: Exception) {
+                // Nothing to do: the service is gone and the next start rebuilds it.
+            }
         }
     }
 }
