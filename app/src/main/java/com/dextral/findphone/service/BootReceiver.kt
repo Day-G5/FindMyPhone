@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import com.dextral.findphone.FindPhoneApp
+import com.dextral.findphone.R
 
 /**
  * Optional resume after reboot.
@@ -21,6 +22,8 @@ class BootReceiver : BroadcastReceiver() {
         // Opening the app after this reboot also resumes (see AppRoot), in case this notification is denied or dismissed.
         // If the service starts but cannot listen, it posts its own notification ("unattended").
         if (Build.VERSION.SDK_INT <= 29 && ListenService.start(context, unattended = true)) return
-        postResumeNotification(context, "Phone restarted", "Tap to resume listening for your whistle, clap or sound")
+        postResumeNotification(
+            context, context.getString(R.string.notif_boot_title), context.getString(R.string.notif_boot_text),
+        )
     }
 }

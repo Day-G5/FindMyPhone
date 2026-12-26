@@ -6,7 +6,8 @@ ML runtime. All signal processing is plain Kotlin with no Android imports, so JV
 ```
 com.dextral.findphone
 ├── FindPhoneApp / AppContainer     lazy singletons: Prefs, SampleStore, BillingManager, AdsManager
-├── MainActivity                    edge-to-edge, billing + UMP consent, hosts AppRoot (screen enum, back handling)
+├── MainActivity                    edge-to-edge, billing + UMP consent, hosts AppRoot (screen enum, back handling);
+│                                   singleTop, takes "start listening" requests from notifications and the tile
 ├── AlarmActivity                   "Found it!" over the lock screen; STOP; no ads
 ├── audio/   (pure JVM, tested)
 │   ├── Fft.kt                      radix-2 FFT, Hann window
@@ -15,13 +16,15 @@ com.dextral.findphone
 │   ├── ClapDetector.kt             4 ms energy onsets + spectral flatness + fast decay
 │   ├── ClapSequence.kt             N claps within 1.5 s (timing window)
 │   ├── CustomSound.kt              Mfcc, Dtw, Segmenter (trim), CustomSoundMatcher
-│   └── DetectionEngine.kt          noise floor + energy gate + the three detectors + segment capture
+│   ├── DetectionEngine.kt          noise floor + energy gate + the three detectors + segment capture
+│   └── SilenceMonitor.kt           10 s of exact zeros = the microphone is muted or taken by another app
 ├── service/
 │   ├── DetectionSession.kt         AudioRecord thread -> engine; ListenState (run/ringing/live) shared with the UI
 │   ├── ListenService.kt            microphone foreground service, notification, pause/resume, alarm orchestration
 │   ├── AlarmController.kt          AudioTrack/MediaPlayer on USAGE_ALARM, torch blinking, vibration, auto-stop
+│   ├── ListenTileService.kt        Quick Settings tile (starting goes through MainActivity)
 │   └── BootReceiver.kt             optional resume after reboot
-├── data/   Settings, Prefs (SharedPreferences -> StateFlow), SampleStore (the user's 3 samples, private files)
+├── data/   Settings, Prefs (SharedPreferences -> StateFlow), SampleStore (the user's 3 samples, private files), QuietHours
 ├── permissions/ PermState, hasMic/notificationState, settings intents: the only place that reads permission state
 ├── ads/ billing/                   AdMob + UMP, interstitial frequency cap; Play Billing "remove ads" (copied from UnitConverter)
 └── ui/     AppRoot, HomeScreen, TestScreen, SamplesScreen, SettingsScreen, BatteryScreen, PermissionUi
@@ -96,7 +99,12 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
   "Tap to resume listening" notification.
 - "Pause 1 hour" releases the microphone and the wake lock. The resume alarm is inexact, so listening may come back a few
   minutes late on a sleeping phone.
-- The alarm preview in Settings mutes detection while it plays, so it cannot set off the real alarm.
+- The alarm preview in Settings and sample playback mute detection while they play, so they cannot set off the real alarm.
+- A microphone that opens but delivers only digital silence (privacy toggle, or another app on Android 10+) is shown as
+  unavailable after 10 s, with the same one-off alert after a minute.
+- Detection is ignored while the audio mode is not normal (ringing, phone or internet call) and during quiet hours. The
+  microphone stays open in both, because a released microphone service could not reliably take it back from the background.
+  An app that leaves the audio mode stuck would keep detection off.
 - When charging/screen-on skipping applies, or while ringing, audio is read and discarded and the engine reset.
 
 ## Staying on

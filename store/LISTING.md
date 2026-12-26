@@ -22,8 +22,10 @@ HOW IT WORKS
 - Start listening from the app. A foreground service keeps listening while it runs, with a persistent notification that shows its status.
 - Whistle: a whistle triggers the alarm.
 - Clap: two or three claps in quick succession trigger the alarm.
-- Custom sound: record up to 3 samples of your own sound, such as a keyring jingle or a short phrase. The app listens for a match on your device.
-- Use the notification to Stop listening or Pause for 1 hour.
+- Custom sound: record 3 samples of your own sound, such as a keyring jingle or a short phrase, and play them back to check them. The app listens for a match on your device.
+- Stop listening or Pause for 1 hour from the app or the notification. A Quick Settings tile is also available.
+- Sounds are ignored during calls, and during quiet hours if you set them.
+- The app warns you if it can no longer use the microphone.
 
 THE ALARM
 - Rings on the alarm volume, so it can sound when the phone is in silent or vibrate mode.

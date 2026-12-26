@@ -1,9 +1,13 @@
 package com.dextral.findphone.data
 
+import android.content.Context
+import androidx.annotation.StringRes
+import com.dextral.findphone.R
 import com.dextral.findphone.audio.EngineConfig
 
-enum class AlarmSound(val label: String) {
-    SIREN("Siren"), BEEPS("Loud beeps"), TWO_TONE("Two-tone"), SYSTEM("Phone alarm tone")
+enum class AlarmSound(@StringRes val label: Int) {
+    SIREN(R.string.sound_siren), BEEPS(R.string.sound_beeps), TWO_TONE(R.string.sound_two_tone),
+    SYSTEM(R.string.sound_system),
 }
 
 data class Settings(
@@ -24,6 +28,10 @@ data class Settings(
     val skipWhenScreenOn: Boolean = false,
     val keepCpuAwake: Boolean = true,
     val resumeAfterBoot: Boolean = true,
+    val quietHours: Boolean = false,
+    /** Minutes of the day. */
+    val quietStart: Int = 22 * 60,
+    val quietEnd: Int = 7 * 60,
 ) {
     /** Fields that change what the detection engine does; the service restarts its session when this changes. */
     fun detectionKey(): List<Any> = listOf(whistle, clap, custom, whistleSens, clapSens, customSens, clapCount)
@@ -36,7 +44,12 @@ data class Settings(
 
     val anyMode: Boolean get() = whistle || clap || custom
 
-    fun modeSummary(): String = listOfNotNull(
-        "whistle".takeIf { whistle }, "claps".takeIf { clap }, "your sound".takeIf { custom },
-    ).joinToString(", ")
+    /** The names of the modes that are on, for "Listening for: ...". */
+    fun modeNames(): List<Int> = listOfNotNull(
+        R.string.mode_whistle.takeIf { whistle },
+        R.string.mode_clap.takeIf { clap },
+        R.string.mode_custom.takeIf { custom },
+    )
+
+    fun modeSummary(context: Context): String = modeNames().joinToString(", ") { context.getString(it) }
 }

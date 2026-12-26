@@ -24,6 +24,7 @@ class Prefs(context: Context) {
             putBoolean("maxVolume", n.maxVolume); putBoolean("flash", n.flash); putBoolean("vibrate", n.vibrate)
             putBoolean("skipCharging", n.skipWhenCharging); putBoolean("skipScreenOn", n.skipWhenScreenOn)
             putBoolean("keepCpu", n.keepCpuAwake); putBoolean("bootResume", n.resumeAfterBoot)
+            putBoolean("quiet", n.quietHours); putInt("quietStart", n.quietStart); putInt("quietEnd", n.quietEnd)
         }.apply()
     }
 
@@ -71,6 +72,8 @@ class Prefs(context: Context) {
             skipWhenScreenOn = sp.getBoolean("skipScreenOn", d.skipWhenScreenOn),
             keepCpuAwake = sp.getBoolean("keepCpu", d.keepCpuAwake),
             resumeAfterBoot = sp.getBoolean("bootResume", d.resumeAfterBoot),
+            quietHours = sp.getBoolean("quiet", d.quietHours),
+            quietStart = sp.getInt("quietStart", d.quietStart), quietEnd = sp.getInt("quietEnd", d.quietEnd),
         )
     }
 }

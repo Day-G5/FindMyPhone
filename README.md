@@ -15,7 +15,11 @@ Package `com.dextral.findphone` and the name are placeholders (change `namespace
 - Per-mode sensitivity slider; **Test** screen with a live level meter and detection lights (works while the service runs).
 - Alarm: loud sound on the alarm stream (rings in silent/vibrate mode), blinking flashlight, vibration, full-screen "Found it!" with
   a huge STOP button, auto-stop after N seconds, ignores its own sound while ringing (+2.5 s cool-down).
-- Options: not while charging, not while the screen is on, keep CPU awake, resume after reboot (on by default).
+- Options: not while charging, not while the screen is on, quiet hours, keep CPU awake, resume after reboot (on by default).
+- Sounds are ignored during phone and internet calls. A warning appears if the microphone only delivers silence.
+- Quick Settings tile to stop, resume or start listening.
+- Recorded samples can be played back; "My sound" turns on by itself once all three exist.
+- All text is in `res/values/strings.xml`, ready to translate (only English so far).
 - Battery help screen for ColorOS / MIUI / etc. (battery optimisation, auto-start, lock in Recents).
 - Permission handling that survives Android's rules: an explanation before the system dialog, a home-screen card for a missing
   permission, a direct link to the app settings once Android stops showing the dialog, and an automatic start when the user

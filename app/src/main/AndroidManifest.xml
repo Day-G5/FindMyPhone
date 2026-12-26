@@ -34,6 +34,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|uiMode"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
@@ -55,6 +56,18 @@
             android:name=".service.ListenService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- Quick Settings tile. Only the system can bind it. -->
+        <service
+            android:name=".service.ListenTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_listen"
+            android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
 
         <receiver
             android:name=".service.BootReceiver"

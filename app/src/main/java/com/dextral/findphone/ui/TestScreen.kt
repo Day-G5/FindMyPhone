@@ -29,9 +29,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.R
 import com.dextral.findphone.audio.CustomSoundMatcher
 import com.dextral.findphone.audio.Sensitivity
 import com.dextral.findphone.permissions.hasMic
@@ -40,10 +46,18 @@ import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
 import kotlinx.coroutines.delay
 
+/** A detection light. A tick and a spoken state go with the colour, so it can be read without seeing green. */
 @Composable
 private fun Indicator(label: String, lit: Boolean, detail: String = "") {
+    val state = label + ": " + stringResource(if (lit) R.string.test_heard else R.string.test_not_heard)
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (lit) Color(0xFF2E7D32) else Color(0xFF9E9E9E)))
+        Box(
+            Modifier.size(24.dp).clip(CircleShape).background(if (lit) Color(0xFF2E7D32) else Color(0xFF9E9E9E))
+                .clearAndSetSemantics { contentDescription = state; liveRegion = LiveRegionMode.Polite },
+            contentAlignment = Alignment.Center,
+        ) {
+            if (lit) Text("\u2713", color = Color.White, style = MaterialTheme.typography.titleMedium)
+        }
         Text(label, Modifier.padding(start = 12.dp).weight(1f), style = MaterialTheme.typography.titleMedium)
         Text(detail, style = MaterialTheme.typography.bodySmall)
     }
@@ -60,6 +74,7 @@ fun TestContent(c: AppContainer, mic: PermUi) {
     val run by ListenState.run.collectAsState()
     val live by ListenState.live.collectAsState()
     val listenError by ListenState.error.collectAsState()
+    val micUnavailable by ListenState.micUnavailable.collectAsState()
     var micFailed by remember { mutableStateOf(false) }
     val now by produceState(SystemClock.elapsedRealtime()) { while (true) { value = SystemClock.elapsedRealtime(); delay(100) } }
     val templates = remember { c.samples.loadAll() }
@@ -82,54 +97,72 @@ fun TestContent(c: AppContainer, mic: PermUi) {
     fun lit(at: Long) = at != 0L && now - at < 1500
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Test and tune", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        Text(stringResource(R.string.test_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         if (!hasMic(ctx)) {
             PermissionRow(
-                "Microphone permission needed",
-                "The meter and the detection lights need the microphone. Audio is analysed on this phone and never leaves it.",
-                mic, "Allow microphone",
+                stringResource(R.string.perm_mic_needed), stringResource(R.string.test_mic_note),
+                mic, stringResource(R.string.perm_allow_mic),
             )
         }
-        if (micFailed) {
-            Text(
-                "The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant).",
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+        val problem = when {
+            micFailed -> R.string.test_mic_failed
+            live.silent -> R.string.test_mic_silent
+            else -> listenError
         }
-        val problem = listenError
         if (problem != null) {
-            Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            Text(
+                stringResource(problem), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+        if (!own && !live.active && !micUnavailable) {
+            Text(
+                stringResource(R.string.test_ignoring), color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
+            )
         }
         when {
-            !hasMic(ctx) && own -> Text("Allow the microphone above to see the meter.")
-            !own -> Text("Using the running listener. Changes to sensitivity apply immediately.", style = MaterialTheme.typography.bodySmall)
-            else -> Text("Nothing will ring while you test. Make your sound and watch the lights.", style = MaterialTheme.typography.bodySmall)
+            !hasMic(ctx) && own -> Text(stringResource(R.string.test_allow_mic))
+            !own -> Text(stringResource(R.string.test_using_service), style = MaterialTheme.typography.bodySmall)
+            else -> Text(stringResource(R.string.test_nothing_rings), style = MaterialTheme.typography.bodySmall)
         }
-        Text("Level", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
+        Text(stringResource(R.string.test_level), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.labelLarge)
         LinearProgressIndicator(progress = { live.level }, modifier = Modifier.fillMaxWidth().height(16.dp))
-        Text(if (live.gateOpen) "Sound detected (analysing)" else "Quiet (analysis idle, saves battery)", style = MaterialTheme.typography.bodySmall)
+        Text(
+            stringResource(if (live.gateOpen) R.string.test_gate_open else R.string.test_gate_closed),
+            style = MaterialTheme.typography.bodySmall,
+        )
 
-        Column(Modifier.padding(top = 16.dp)) {
+        Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (s.whistle) {
-                Indicator("Whistle", lit(live.whistleAt), if (live.whistleHz > 0) "${live.whistleHz.toInt()} Hz  ${(live.whistleProgress * 100).toInt()}%" else "")
-                SensitivitySlider(s.whistleSens) { v -> c.prefs.update { it.copy(whistleSens = v) } }
+                val name = stringResource(R.string.whistle_title)
+                Indicator(
+                    name, lit(live.whistleAt),
+                    if (live.whistleHz > 0) {
+                        stringResource(R.string.test_whistle_detail, live.whistleHz.toInt(), (live.whistleProgress * 100).toInt())
+                    } else "",
+                )
+                SensitivitySlider(name, s.whistleSens) { v -> c.prefs.update { it.copy(whistleSens = v) } }
             }
             if (s.clap) {
-                Indicator("Clap x${s.clapCount}", lit(live.clapAt), if (lit(live.clapHeardAt)) "clap heard" else "")
-                SensitivitySlider(s.clapSens) { v -> c.prefs.update { it.copy(clapSens = v) } }
+                Indicator(
+                    stringResource(R.string.test_clap_indicator, s.clapCount), lit(live.clapAt),
+                    if (lit(live.clapHeardAt)) stringResource(R.string.test_clap_heard) else "",
+                )
+                SensitivitySlider(stringResource(R.string.clap_title), s.clapSens) { v -> c.prefs.update { it.copy(clapSens = v) } }
             }
             if (s.custom && templates.size >= 3) {
+                val name = stringResource(R.string.custom_title)
                 Indicator(
-                    "My sound", lit(live.customAt),
-                    if (live.customDistance.isNaN()) "" else "distance %.1f / %.1f".format(live.customDistance, customLimit),
+                    name, lit(live.customAt),
+                    if (live.customDistance.isNaN()) "" else stringResource(R.string.test_distance, live.customDistance, customLimit),
                 )
-                SensitivitySlider(s.customSens) { v -> c.prefs.update { it.copy(customSens = v) } }
+                SensitivitySlider(name, s.customSens) { v -> c.prefs.update { it.copy(customSens = v) } }
             }
-            if (!s.anyMode) Text("Turn on at least one mode on the home screen.")
+            if (!s.anyMode) Text(stringResource(R.string.test_no_mode))
         }
         Text(
-            "Tip: if it triggers on its own, lower the sensitivity. If it misses you, raise it. Test from the distance you will really use.",
+            stringResource(R.string.test_tip),
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp),
         )
     }

@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -60,13 +61,13 @@ class AlarmActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("Found it!", color = Color.White, fontSize = (56 * pulse).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-                Text("Your phone is ringing", color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(top = 8.dp, bottom = 48.dp))
+                Text(stringResource(R.string.found_it), color = Color.White, fontSize = (56 * pulse).sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.alarm_ringing), color = Color.White, fontSize = 20.sp, modifier = Modifier.padding(top = 8.dp, bottom = 48.dp))
                 Button(
                     onClick = { ListenService.stopAlarm(this@AlarmActivity); finish() },
                     modifier = Modifier.fillMaxWidth().height(160.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFFD84315)),
-                ) { Text("STOP", fontSize = 44.sp, fontWeight = FontWeight.Bold) }
+                ) { Text(stringResource(R.string.alarm_stop), fontSize = 44.sp, fontWeight = FontWeight.Bold) }
             }
         }
     }

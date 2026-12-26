@@ -11,6 +11,7 @@ import com.dextral.findphone.audio.EngineConfig
 import com.dextral.findphone.audio.FrameResult
 import com.dextral.findphone.audio.HOP
 import com.dextral.findphone.audio.SAMPLE_RATE
+import com.dextral.findphone.audio.SilenceMonitor
 import kotlinx.coroutines.flow.MutableStateFlow
 
 sealed interface RunState {
@@ -31,6 +32,8 @@ data class Live(
     val customAt: Long = 0,
     val customDistance: Double = Double.NaN,
     val active: Boolean = false,
+    /** The microphone is only delivering digital silence, see [SilenceMonitor]. */
+    val silent: Boolean = false,
 )
 
 /** Process-wide state shared by the service, the alarm screen and the UI. */
@@ -40,10 +43,13 @@ object ListenState {
     val live = MutableStateFlow(Live())
 
     /**
-     * Why listening could not start (permission missing, microphone busy). Without it a failed start is
-     * indistinguishable from "the user never pressed Start". Cleared on the next attempt.
+     * Why listening could not start (permission missing, microphone busy), as a string resource. Without it a failed
+     * start is indistinguishable from "the user never pressed Start". Cleared on the next attempt.
      */
-    val error = MutableStateFlow<String?>(null)
+    val error = MutableStateFlow<Int?>(null)
+
+    /** Listening is on but it is quiet hours, so sounds are ignored. */
+    val quiet = MutableStateFlow(false)
 
     /** Listening is on but the microphone cannot be used right now; the service keeps retrying. */
     val micUnavailable = MutableStateFlow(false)
@@ -68,6 +74,7 @@ class DetectionSession(
     private val shouldProcess: () -> Boolean = { true },
     private val onTrigger: (FrameResult) -> Unit = {},
     private val onError: () -> Unit = {},
+    private val onSilence: (Boolean) -> Unit = {},
 ) {
     private val engine = DetectionEngine(config)
     @Volatile private var running = false
@@ -96,6 +103,7 @@ class DetectionSession(
         val buf = ShortArray(HOP)
         var frames = 0
         var failed = false
+        val silence = SilenceMonitor()
         try {
             while (running) {
                 var got = 0
@@ -105,9 +113,10 @@ class DetectionSession(
                     got += n
                 }
                 if (!running) break
+                if (silence.process(buf)) onSilence(silence.silent)
                 if (!shouldProcess()) {
                     engine.reset()
-                    if (frames++ % 8 == 0) ListenState.live.value = Live(active = false)
+                    if (frames++ % 8 == 0) ListenState.live.value = Live(active = false, silent = silence.silent)
                     continue
                 }
                 val r = engine.process(buf)
@@ -126,6 +135,7 @@ class DetectionSession(
                         customAt = if (r.custom) now else prev.customAt,
                         customDistance = if (!r.customDistance.isNaN()) r.customDistance else prev.customDistance,
                         active = true,
+                        silent = silence.silent,
                     )
                 }
             }

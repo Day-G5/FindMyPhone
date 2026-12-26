@@ -1,6 +1,223 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Every string the user sees. To translate, copy this file to values-<language>/ (for example values-fr/). -->
 <resources>
     <string name="app_name">Find My Phone</string>
     <string name="billing_unavailable">Purchases are not available right now.</string>
     <string name="billing_failed">The purchase could not be completed.</string>
     <string name="billing_pending">Your purchase is pending. Ads will be removed once it completes.</string>
+
+    <!-- Detection modes, used inside sentences such as "Listening for: whistle, claps". -->
+    <string name="mode_whistle">whistle</string>
+    <string name="mode_clap">claps</string>
+    <string name="mode_custom">your sound</string>
+    <string name="mode_none">nothing selected</string>
+    <string name="listening_for">Listening for: %1$s</string>
+
+    <!-- Notifications -->
+    <string name="channel_listening">Listening</string>
+    <string name="channel_alarm">Phone found alarm</string>
+    <string name="channel_problems">Listening problems</string>
+    <string name="channel_resume">Resume listening</string>
+    <string name="notif_listening_title">Listening for your phone</string>
+    <string name="notif_paused_title">Paused</string>
+    <string name="notif_paused_text">Listening resumes at %1$s</string>
+    <string name="notif_deaf_title">Not listening: microphone unavailable</string>
+    <string name="notif_deaf_text">Another app or the microphone switch may be blocking it.</string>
+    <string name="notif_quiet_title">Quiet hours</string>
+    <string name="notif_quiet_text">The phone will not ring until %1$s</string>
+    <string name="notif_problem_title">Find My Phone cannot hear you</string>
+    <string name="notif_problem_text">The microphone is unavailable. Listening resumes by itself once it is free.</string>
+    <string name="notif_ringing_heard">Your phone is ringing (%1$s heard)</string>
+    <string name="notif_stopped_title">Listening stopped</string>
+    <string name="notif_stopped_text">Tap to resume listening</string>
+    <string name="notif_boot_title">Phone restarted</string>
+    <string name="notif_boot_text">Tap to resume listening for your whistle, clap or sound</string>
+    <string name="action_pause">Pause 1 hour</string>
+    <string name="action_resume">Resume now</string>
+    <string name="action_stop">Stop</string>
+
+    <!-- Why listening could not start -->
+    <string name="error_no_permission">Microphone permission is missing. Allow it, then try again.</string>
+    <string name="error_blocked">Android blocked the microphone service. Keep the app open and try again.</string>
+    <string name="error_mic_busy">The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant). Close it and try again.</string>
+
+    <!-- Alarm screen -->
+    <string name="found_it">Found it!</string>
+    <string name="alarm_ringing">Your phone is ringing</string>
+    <string name="alarm_stop">STOP</string>
+
+    <!-- Home -->
+    <string name="settings">Settings</string>
+    <string name="back">Back</string>
+    <string name="status_idle">Not listening</string>
+    <string name="status_deaf">Microphone unavailable</string>
+    <string name="status_paused">Paused until %1$s</string>
+    <string name="status_quiet">Quiet hours until %1$s</string>
+    <string name="hint_idle">Choose how to call your phone, then start listening.</string>
+    <string name="hint_paused">The phone will not ring until listening resumes.</string>
+    <string name="hint_deaf">Another app or the microphone switch may be blocking it. Listening resumes by itself once it is free.</string>
+    <string name="hint_quiet">The phone will not ring during quiet hours. Change them in Settings, Battery.</string>
+    <string name="hint_listening">Whistle, clap or play your sound and the phone rings.</string>
+    <string name="start_listening">Start listening</string>
+    <string name="stop_listening">Stop listening</string>
+    <string name="whistle_title">Whistle</string>
+    <string name="whistle_subtitle">A steady whistle of about half a second</string>
+    <string name="clap_title">Clap</string>
+    <plurals name="clap_subtitle">
+        <item quantity="one">Clap once</item>
+        <item quantity="other">Clap %1$d times quickly</item>
+    </plurals>
+    <plurals name="clap_count">
+        <item quantity="one">%1$d clap</item>
+        <item quantity="other">%1$d claps</item>
+    </plurals>
+    <string name="custom_title">My own sound</string>
+    <string name="custom_subtitle_ready">Matches the sound or phrase you recorded</string>
+    <string name="custom_subtitle_missing">Record 3 samples first (%1$d/3)</string>
+    <string name="record_my_sound">Record my sound</string>
+    <string name="rerecord_my_sound">Re-record my sound</string>
+    <string name="home_privacy_note">Audio is analysed on this phone as it is heard. It is never recorded, stored or sent anywhere.</string>
+    <string name="sensitivity">Sensitivity</string>
+    <string name="sensitivity_for">%1$s sensitivity</string>
+
+    <!-- Permissions -->
+    <string name="perm_mic_needed">Microphone permission needed</string>
+    <string name="perm_mic_home_blocked">Android will not show the permission request again. Allow the microphone in the app settings, then come back: listening starts by itself.</string>
+    <string name="perm_mic_home">Find My Phone listens for your whistle, your claps or the sound you recorded. Audio is analysed on this phone and never leaves it.</string>
+    <string name="perm_allow_mic">Allow microphone</string>
+    <string name="perm_notif_off">Notifications are off</string>
+    <string name="perm_notif_home">Without them you cannot see that listening is on, and you cannot stop or pause it from the notification shade.</string>
+    <string name="perm_allow_notif">Allow notifications</string>
+    <string name="perm_fullscreen_off">Full-screen alert is off</string>
+    <string name="perm_fullscreen_home">Android will not let the \"Found it!\" screen appear over the lock screen. The alarm still rings, vibrates and flashes, but you have to tap the notification to see it.</string>
+    <string name="open_settings">Open settings</string>
+    <string name="ask_again">Ask again</string>
+    <string name="perm_allowed">Allowed</string>
+    <string name="perm_not_allowed">Not allowed</string>
+    <string name="perm_blocked">Blocked by Android</string>
+    <string name="permissions_title">Permissions</string>
+    <string name="permissions_intro">Android only shows each request a limited number of times. When it stops asking, the button below opens the app settings instead.</string>
+    <string name="perm_microphone">Microphone</string>
+    <string name="perm_mic_note">Hears your whistle, claps or recorded sound. Nothing can start without it. Audio is analysed on this phone and never leaves it.</string>
+    <string name="perm_notifications">Notifications</string>
+    <string name="perm_notif_note">Shows what listening is doing and lets you stop or pause it from the shade. Listening still works without them, but you cannot see it is on.</string>
+    <string name="perm_fullscreen">Full-screen alert</string>
+    <string name="perm_fullscreen_note">Lets the \"Found it!\" screen appear over the lock screen when the alarm rings.</string>
+    <string name="permissions_battery_hint">Battery and autostart options are in the Battery tab.</string>
+
+    <!-- Microphone dialogs -->
+    <string name="dialog_mic_title">Microphone access</string>
+    <string name="dialog_mic_first">Find My Phone listens for your whistle, your claps or the sound you recorded. Audio is analysed on this phone and is never recorded, stored or sent anywhere.</string>
+    <string name="dialog_mic_again">The microphone is off, so the app cannot hear you. Android needs your permission before it can listen.</string>
+    <string name="dialog_continue">Continue</string>
+    <string name="dialog_not_now">Not now</string>
+    <string name="dialog_blocked_title">Allow the microphone in Settings</string>
+    <string name="dialog_blocked_text">Android will not show the permission request again. Open the app settings, then Permissions, then Microphone, and choose Allow. Listening starts as soon as you come back.</string>
+
+    <!-- Settings tabs -->
+    <string name="tab_test">Test</string>
+    <string name="tab_alarm">Alarm</string>
+    <string name="tab_battery">Battery</string>
+    <string name="tab_access">Access</string>
+
+    <!-- Test tab -->
+    <string name="test_title">Test and tune</string>
+    <string name="test_mic_note">The meter and the detection lights need the microphone. Audio is analysed on this phone and never leaves it.</string>
+    <string name="test_mic_failed">The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant).</string>
+    <string name="test_mic_silent">The microphone is only sending silence. Check that it is not switched off in Quick Settings and that no other app is using it.</string>
+    <string name="test_allow_mic">Allow the microphone above to see the meter.</string>
+    <string name="test_ignoring">The listener is ignoring sounds right now: quiet hours, a call, or a \"Not while…\" setting in the Battery tab. The meter stays still until then.</string>
+    <string name="test_using_service">Using the running listener. Changes to sensitivity apply immediately.</string>
+    <string name="test_nothing_rings">Nothing will ring while you test. Make your sound and watch the lights.</string>
+    <string name="test_level">Level</string>
+    <string name="test_gate_open">Sound detected (analysing)</string>
+    <string name="test_gate_closed">Quiet (analysis idle, saves battery)</string>
+    <string name="test_clap_indicator">Clap x%1$d</string>
+    <string name="test_clap_heard">clap heard</string>
+    <string name="test_whistle_detail">%1$d Hz  %2$d%%</string>
+    <string name="test_distance">distance %1$.1f / %2$.1f</string>
+    <string name="test_heard">Heard</string>
+    <string name="test_not_heard">Not heard</string>
+    <string name="test_no_mode">Turn on at least one mode on the home screen.</string>
+    <string name="test_tip">Tip: if it triggers on its own, lower the sensitivity. If it misses you, raise it. Test from the distance you will really use.</string>
+
+    <!-- Record my sound -->
+    <string name="samples_title">Record my sound</string>
+    <string name="samples_intro">Record the same sound or phrase 3 times (a word, a whistle tune, a song snippet from another speaker). Each recording lasts %1$d seconds: start it, then make your sound once. Recordings stay on this phone and are never uploaded.</string>
+    <string name="samples_stop_first">Stop listening on the home screen first: the microphone can only be used for one thing at a time.</string>
+    <string name="samples_mic_note">Recording your sound needs the microphone. Audio is analysed on this phone and never leaves it.</string>
+    <string name="sample_recording">Sample %1$d: recording… say it now</string>
+    <string name="sample_recorded">Sample %1$d: recorded</string>
+    <string name="sample_empty">Sample %1$d: empty</string>
+    <string name="record">Record</string>
+    <string name="redo">Redo</string>
+    <string name="play">Play</string>
+    <string name="record_sample">Record sample %1$d</string>
+    <string name="redo_sample">Record sample %1$d again</string>
+    <string name="play_sample">Play sample %1$d</string>
+    <string name="samples_unclear">No clear sound was recorded. Make your sound once, close to the microphone, in a quiet moment.</string>
+    <string name="samples_different">That does not sound like your other recordings. Record the same sound or phrase again, or delete all recordings and start over.</string>
+    <string name="samples_complete">All 3 recorded. \"My own sound\" is now on.</string>
+    <string name="samples_delete">Delete my recordings</string>
+
+    <!-- Alarm tab -->
+    <string name="alarm_title">Alarm and settings</string>
+    <string name="alarm_sound">Alarm sound</string>
+    <string name="sound_siren">Siren</string>
+    <string name="sound_beeps">Loud beeps</string>
+    <string name="sound_two_tone">Two-tone</string>
+    <string name="sound_system">Phone alarm tone</string>
+    <string name="sound_system_pick">Phone alarm tone…</string>
+    <string name="preview_alarm">Preview alarm (4 s)</string>
+    <string name="preview_stop">Stop preview</string>
+    <plurals name="rings_for">
+        <item quantity="one">Rings for %1$d second</item>
+        <item quantity="other">Rings for %1$d seconds</item>
+    </plurals>
+    <string name="alarm_length">How long the alarm rings</string>
+    <string name="max_volume">Maximum volume</string>
+    <string name="max_volume_note">Sets the alarm volume to the maximum while ringing, then restores it</string>
+    <string name="flashlight">Flashlight blinking</string>
+    <string name="vibration">Vibration</string>
+    <string name="alarm_dnd_note">The alarm uses the alarm volume, so it rings even in silent or vibrate mode. Do Not Disturb set to \"Total silence\" or \"Alarms off\" is respected and will mute it.</string>
+    <string name="ads">Ads</string>
+    <string name="ads_removed">Ads removed. Thank you!</string>
+    <string name="remove_ads">Remove ads</string>
+    <string name="remove_ads_price">Remove ads (%1$s)</string>
+    <string name="ad_privacy">Ad privacy choices</string>
+    <string name="privacy_policy">Privacy policy</string>
+
+    <!-- Battery tab -->
+    <string name="battery_title">Keep it running</string>
+    <string name="battery_listening">Listening</string>
+    <string name="skip_charging">Not while charging</string>
+    <string name="skip_charging_note">Ignore sounds while the phone is plugged in</string>
+    <string name="skip_screen">Not while in use</string>
+    <string name="skip_screen_note">Ignore sounds while the screen is on</string>
+    <string name="quiet_hours">Quiet hours</string>
+    <string name="quiet_hours_note">Ignore sounds at night. The phone will not ring when you call it during these hours.</string>
+    <string name="quiet_from">From %1$s</string>
+    <string name="quiet_to">To %1$s</string>
+    <string name="keep_cpu">Keep CPU awake</string>
+    <string name="keep_cpu_note">Helps listening continue with the screen off; uses more battery</string>
+    <string name="resume_boot">Resume after restart</string>
+    <string name="resume_boot_auto">Listening restarts by itself after a reboot</string>
+    <string name="resume_boot_manual">Android 11+ needs you to open the app once after a reboot; a notification reminds you when notifications are allowed</string>
+    <string name="battery_help">Battery help</string>
+    <string name="battery_help_intro">Some phones (Oppo/ColorOS, Xiaomi/MIUI, Vivo, Huawei, Samsung) stop background apps to save battery. If listening stops after the screen has been off for a while, do these steps once:</string>
+    <string name="step_optimise_title">1. Don\'t optimise battery for this app</string>
+    <string name="step_optimise_body">Choose \"Don\'t optimise\" / \"Unrestricted\" for Find My Phone.</string>
+    <string name="step_autostart_title">2. Allow auto-start / background activity</string>
+    <string name="step_autostart_body">Oppo/ColorOS: Settings &gt; Apps &gt; Auto-start (or Phone Manager &gt; Privacy permissions &gt; Startup manager), switch Find My Phone on. Xiaomi/MIUI: Security &gt; Permissions &gt; Autostart. Also set Battery saver to \"No restrictions\".</string>
+    <string name="step_lock_title">3. Lock the app in Recents</string>
+    <string name="step_lock_body">Open the Recents screen, pull down or long-press the Find My Phone card and tap the lock icon so \"Clean all\" skips it.</string>
+    <string name="step_notif_title">4. Allow notifications</string>
+    <string name="step_notif_body">The listening notification shows that listening is on and lets you stop or pause it.</string>
+    <string name="battery_test_hint">Android may still end listening on very aggressive phones. Test it: start listening, lock the phone for 30 minutes, then whistle.</string>
+
+    <!-- Quick Settings tile -->
+    <string name="tile_label">Find My Phone</string>
+    <string name="tile_listening">Listening</string>
+    <string name="tile_paused">Paused</string>
+    <string name="tile_off">Off</string>
 </resources>

@@ -1,12 +1,16 @@
 package com.dextral.findphone.ui
 
+import android.app.TimePickerDialog
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,14 +18,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.R
+import com.dextral.findphone.data.formatMinuteOfDay
 
 /** Known vendor "autostart / app launch" screens; the first one that resolves on this phone is opened. */
 private val AUTOSTART = listOf(
@@ -43,47 +51,55 @@ private fun openAutostart(c: Context): Boolean =
     AUTOSTART.any { tryStart(c, Intent().setComponent(it)) } ||
         tryStart(c, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${c.packageName}")))
 
+private fun pickTime(c: Context, minute: Int, onPicked: (Int) -> Unit) {
+    TimePickerDialog(
+        c, { _, hour, min -> onPicked(hour * 60 + min) }, minute / 60, minute % 60, DateFormat.is24HourFormat(c),
+    ).show()
+}
+
 @Composable
 fun BatteryContent(c: AppContainer) {
     val ctx = LocalContext.current
     val s by c.prefs.settings.collectAsState()
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Keep it running", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        Text(stringResource(R.string.battery_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
 
-        Text("Listening", style = MaterialTheme.typography.titleMedium)
-        ToggleRow("Not while charging", "Ignore sounds while the phone is plugged in", s.skipWhenCharging) { v -> c.prefs.update { it.copy(skipWhenCharging = v) } }
-        ToggleRow("Not while in use", "Ignore sounds while the screen is on", s.skipWhenScreenOn) { v -> c.prefs.update { it.copy(skipWhenScreenOn = v) } }
-        ToggleRow("Keep CPU awake", "Helps listening continue with the screen off; uses more battery", s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
+        Text(stringResource(R.string.battery_listening), style = MaterialTheme.typography.titleMedium)
+        ToggleRow(stringResource(R.string.skip_charging), stringResource(R.string.skip_charging_note), s.skipWhenCharging) { v -> c.prefs.update { it.copy(skipWhenCharging = v) } }
+        ToggleRow(stringResource(R.string.skip_screen), stringResource(R.string.skip_screen_note), s.skipWhenScreenOn) { v -> c.prefs.update { it.copy(skipWhenScreenOn = v) } }
+        ToggleRow(stringResource(R.string.quiet_hours), stringResource(R.string.quiet_hours_note), s.quietHours) { v -> c.prefs.update { it.copy(quietHours = v) } }
+        if (s.quietHours) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { pickTime(ctx, s.quietStart) { m -> c.prefs.update { it.copy(quietStart = m) } } }) {
+                    Text(stringResource(R.string.quiet_from, formatMinuteOfDay(ctx, s.quietStart)))
+                }
+                OutlinedButton(onClick = { pickTime(ctx, s.quietEnd) { m -> c.prefs.update { it.copy(quietEnd = m) } } }) {
+                    Text(stringResource(R.string.quiet_to, formatMinuteOfDay(ctx, s.quietEnd)))
+                }
+            }
+        }
+        ToggleRow(stringResource(R.string.keep_cpu), stringResource(R.string.keep_cpu_note), s.keepCpuAwake) { v -> c.prefs.update { it.copy(keepCpuAwake = v) } }
         ToggleRow(
-            "Resume after restart",
-            if (Build.VERSION.SDK_INT <= 29) "Listening restarts by itself after a reboot"
-            else "Android 11+ needs you to open the app once after a reboot; a notification reminds you when notifications are allowed",
+            stringResource(R.string.resume_boot),
+            stringResource(if (Build.VERSION.SDK_INT <= 29) R.string.resume_boot_auto else R.string.resume_boot_manual),
             s.resumeAfterBoot,
         ) { v -> c.prefs.update { it.copy(resumeAfterBoot = v) } }
 
-        Text("Battery help", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
-        Text(
-            "Some phones (Oppo/ColorOS, Xiaomi/MIUI, Vivo, Huawei, Samsung) stop background apps to save battery. " +
-                "If listening stops after the screen has been off for a while, do these steps once:",
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Step("1. Don't optimise battery for this app", "Choose \"Don't optimise\" / \"Unrestricted\" for Find My Phone.") {
+        Text(stringResource(R.string.battery_help), style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 24.dp))
+        Text(stringResource(R.string.battery_help_intro), style = MaterialTheme.typography.bodyMedium)
+        Step(stringResource(R.string.step_optimise_title), stringResource(R.string.step_optimise_body)) {
             tryStart(ctx, Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) ||
                 tryStart(ctx, Intent(Settings.ACTION_BATTERY_SAVER_SETTINGS))
         }
-        Step(
-            "2. Allow auto-start / background activity",
-            "Oppo/ColorOS: Settings > Apps > Auto-start (or Phone Manager > Privacy permissions > Startup manager), switch Find My Phone on. " +
-                "Xiaomi/MIUI: Security > Permissions > Autostart. Also set Battery saver to \"No restrictions\".",
-        ) { openAutostart(ctx) }
-        Step("3. Lock the app in Recents", "Open the Recents screen, pull down or long-press the Find My Phone card and tap the lock icon so \"Clean all\" skips it.") {
+        Step(stringResource(R.string.step_autostart_title), stringResource(R.string.step_autostart_body)) { openAutostart(ctx) }
+        Step(stringResource(R.string.step_lock_title), stringResource(R.string.step_lock_body)) {
             tryStart(ctx, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")))
         }
-        Step("4. Allow notifications", "The listening notification must stay visible; it is what keeps Android from stopping the microphone service.") {
+        Step(stringResource(R.string.step_notif_title), stringResource(R.string.step_notif_body)) {
             tryStart(ctx, Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName))
         }
         Text(
-            "Android may still end listening on very aggressive phones. Test it: start listening, lock the phone for 30 minutes, then whistle.",
+            stringResource(R.string.battery_test_hint),
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp),
         )
     }
@@ -94,6 +110,6 @@ private fun Step(title: String, body: String, action: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(top = 16.dp)) {
         Text(title, style = MaterialTheme.typography.titleMedium)
         Text(body, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp))
-        Button(onClick = { action() }) { Text("Open settings") }
+        Button(onClick = { action() }) { Text(stringResource(R.string.open_settings)) }
     }
 }

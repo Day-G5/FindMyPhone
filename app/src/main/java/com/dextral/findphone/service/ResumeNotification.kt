@@ -20,7 +20,7 @@ private const val RESUME_NOTIF_ID = 7
 internal fun postResumeNotification(context: Context, title: String, text: String) {
     val nm = context.getSystemService(NotificationManager::class.java)
     if (Build.VERSION.SDK_INT >= 26) {
-        nm.createNotificationChannel(NotificationChannel(CH_RESUME, "Resume listening", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CH_RESUME, context.getString(R.string.channel_resume), NotificationManager.IMPORTANCE_DEFAULT))
     }
     val open = Intent(context, MainActivity::class.java)
         .putExtra(MainActivity.EXTRA_RESUME, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

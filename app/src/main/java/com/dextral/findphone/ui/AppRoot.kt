@@ -25,10 +25,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.R
 import com.dextral.findphone.ads.BannerAd
 import com.dextral.findphone.data.deviceBootCount
 import com.dextral.findphone.permissions.PermState
@@ -45,7 +47,7 @@ import com.dextral.findphone.service.RunState
 enum class Screen { HOME, SAMPLES, SETTINGS }
 
 @Composable
-fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boolean) {
+fun AppRoot(c: AppContainer, activity: ComponentActivity, startRequest: Int) {
     var screen by rememberSaveable { mutableStateOf(Screen.HOME) }
     val ctx = LocalContext.current
     val settings by c.prefs.settings.collectAsState()
@@ -157,41 +159,34 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
     if (showRationale) {
         AlertDialog(
             onDismissRequest = { showRationale = false; pendingStart = false },
-            title = { Text("Microphone access") },
+            title = { Text(stringResource(R.string.dialog_mic_title)) },
             text = {
-                Text(
-                    if (!c.prefs.micAsked) "Find My Phone listens for your whistle, your claps or the sound you recorded. " +
-                        "Audio is analysed on this phone and is never recorded, stored or sent anywhere."
-                    else "The microphone is off, so the app cannot hear you. Android needs your permission before it can listen.",
-                )
+                Text(stringResource(if (!c.prefs.micAsked) R.string.dialog_mic_first else R.string.dialog_mic_again))
             },
             confirmButton = {
                 TextButton(onClick = {
                     showRationale = false
                     micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Text("Continue") }
+                }) { Text(stringResource(R.string.dialog_continue)) }
             },
-            dismissButton = { TextButton(onClick = { showRationale = false; pendingStart = false }) { Text("Not now") } },
+            dismissButton = { TextButton(onClick = { showRationale = false; pendingStart = false }) { Text(stringResource(R.string.dialog_not_now)) } },
         )
     }
     if (showBlocked) {
         AlertDialog(
             onDismissRequest = { showBlocked = false },
-            title = { Text("Allow the microphone in Settings") },
-            text = {
-                Text(
-                    "Android will not show the permission request again. Open the app settings, then Permissions, " +
-                        "then Microphone, and choose Allow. Listening starts as soon as you come back.",
-                )
-            },
+            title = { Text(stringResource(R.string.dialog_blocked_title)) },
+            text = { Text(stringResource(R.string.dialog_blocked_text)) },
             confirmButton = {
-                TextButton(onClick = { showBlocked = false; openAppSettings(ctx) }) { Text("Open settings") }
+                TextButton(onClick = { showBlocked = false; openAppSettings(ctx) }) {
+                    Text(stringResource(R.string.open_settings))
+                }
             },
             dismissButton = {
                 TextButton(onClick = {
                     showBlocked = false
                     micLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }) { Text("Ask again") }
+                }) { Text(stringResource(R.string.ask_again)) }
             },
         )
     }
@@ -201,10 +196,15 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
         c.billing.messages.collect { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
     }
 
-    // The "tap to resume listening" notification after a reboot lands here: an explicit request by the user, so it
+    // A "resume listening" notification or the Quick Settings tile lands here: an explicit request by the user, so it
     // starts whatever the resume-after-restart setting says.
-    LaunchedEffect(resumeRequested, mic) {
-        if (resumeRequested && mic == PermState.GRANTED && ListenState.run.value is RunState.Idle) startListening()
+    LaunchedEffect(startRequest) {
+        if (startRequest == 0) return@LaunchedEffect
+        when (ListenState.run.value) {
+            RunState.Idle -> requestMic(thenStart = true)
+            is RunState.Paused -> ListenService.resume(ctx)
+            RunState.Listening -> Unit
+        }
     }
 
     fun leaveSettings() {

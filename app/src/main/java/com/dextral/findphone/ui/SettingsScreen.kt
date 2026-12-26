@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -38,9 +40,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.BuildConfig
+import com.dextral.findphone.R
 import com.dextral.findphone.data.AlarmSound
 import com.dextral.findphone.permissions.openFullScreenIntentSettings
 import com.dextral.findphone.service.AlarmController
@@ -49,12 +57,17 @@ import com.dextral.findphone.service.OWN_SOUND_TAIL_MS
 
 @Composable
 internal fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    // The whole row is the switch, so a screen reader reads the setting's name with its state.
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .heightIn(min = 48.dp).padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
         Column(Modifier.weight(1f).padding(end = 8.dp)) {
             Text(title, style = MaterialTheme.typography.bodyLarge)
             if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
         }
-        Switch(checked = checked, onCheckedChange = onChange)
+        Switch(checked = checked, onCheckedChange = null)
     }
 }
 
@@ -86,18 +99,18 @@ fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Alarm and settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        Text(stringResource(R.string.alarm_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
 
-        Text("Alarm sound", style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.alarm_sound), style = MaterialTheme.typography.titleMedium)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (a in listOf(AlarmSound.SIREN, AlarmSound.BEEPS, AlarmSound.TWO_TONE)) {
-                FilterChip(selected = s.alarmSound == a, onClick = { c.prefs.update { it.copy(alarmSound = a) } }, label = { Text(a.label) })
+                FilterChip(selected = s.alarmSound == a, onClick = { c.prefs.update { it.copy(alarmSound = a) } }, label = { Text(stringResource(a.label)) })
             }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             FilterChip(selected = s.alarmSound == AlarmSound.SYSTEM, onClick = {
                 picker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE, RingtoneManager.TYPE_ALARM))
-            }, label = { Text("Phone alarm tone...") })
+            }, label = { Text(stringResource(R.string.sound_system_pick)) })
         }
         Button(onClick = {
             if (previewing) endPreview()
@@ -106,25 +119,35 @@ fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
                 ListenState.ownSoundUntil = Long.MAX_VALUE
                 alarm.start(s, 4) { endPreview() }
             }
-        }, modifier = Modifier.padding(top = 8.dp)) { Text(if (previewing) "Stop preview" else "Preview alarm (4 s)") }
+        }, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(if (previewing) R.string.preview_stop else R.string.preview_alarm)) }
 
-        Text("Rings for ${s.alarmSeconds} seconds", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)
-        Slider(value = s.alarmSeconds.toFloat(), onValueChange = { v -> c.prefs.update { it.copy(alarmSeconds = (v / 5).toInt() * 5) } }, valueRange = 10f..120f)
-
-        ToggleRow("Maximum volume", "Sets the alarm volume to the maximum while ringing, then restores it", s.maxVolume) { v -> c.prefs.update { it.copy(maxVolume = v) } }
-        ToggleRow("Flashlight blinking", "", s.flash) { v -> c.prefs.update { it.copy(flash = v) } }
-        ToggleRow("Vibration", "", s.vibrate) { v -> c.prefs.update { it.copy(vibrate = v) } }
         Text(
-            "The alarm uses the alarm volume, so it rings even in silent or vibrate mode. Do Not Disturb set to \"Total silence\" or \"Alarms off\" is respected and will mute it.",
+            pluralStringResource(R.plurals.rings_for, s.alarmSeconds, s.alarmSeconds),
+            Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge,
+        )
+        val lengthDescription = stringResource(R.string.alarm_length)
+        Slider(
+            value = s.alarmSeconds.toFloat(), valueRange = 10f..120f,
+            onValueChange = { v -> c.prefs.update { it.copy(alarmSeconds = (v / 5).toInt() * 5) } },
+            modifier = Modifier.semantics { contentDescription = lengthDescription },
+        )
+
+        ToggleRow(stringResource(R.string.max_volume), stringResource(R.string.max_volume_note), s.maxVolume) { v -> c.prefs.update { it.copy(maxVolume = v) } }
+        ToggleRow(stringResource(R.string.flashlight), "", s.flash) { v -> c.prefs.update { it.copy(flash = v) } }
+        ToggleRow(stringResource(R.string.vibration), "", s.vibrate) { v -> c.prefs.update { it.copy(vibrate = v) } }
+        Text(
+            stringResource(R.string.alarm_dnd_note),
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp),
         )
 
-        Text("Ads", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
-        if (adsRemoved) Text("Ads removed. Thank you!")
-        else Button(onClick = { c.billing.purchase(activity) }) { Text("Remove ads" + (price?.let { " ($it)" } ?: "")) }
-        if (privacyOptions) OutlinedButton(onClick = { c.ads.showPrivacyOptions(activity) }, modifier = Modifier.padding(top = 8.dp)) { Text("Ad privacy choices") }
+        Text(stringResource(R.string.ads), Modifier.padding(top = 16.dp), style = MaterialTheme.typography.titleMedium)
+        if (adsRemoved) Text(stringResource(R.string.ads_removed))
+        else Button(onClick = { c.billing.purchase(activity) }) {
+            Text(price?.let { stringResource(R.string.remove_ads_price, it) } ?: stringResource(R.string.remove_ads))
+        }
+        if (privacyOptions) OutlinedButton(onClick = { c.ads.showPrivacyOptions(activity) }, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.ad_privacy)) }
         Text(
-            "Privacy policy",
+            stringResource(R.string.privacy_policy),
             Modifier.padding(top = 16.dp).clickable { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.PRIVACY_POLICY_URL))) },
             color = MaterialTheme.colorScheme.primary,
         )
@@ -142,14 +165,14 @@ fun SettingsScreen(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            OutlinedButton(onClick = onBack) { Text("Back") }
-            Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp))
+            OutlinedButton(onClick = onBack) { Text(stringResource(R.string.back)) }
+            Text(stringResource(R.string.settings), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 12.dp))
         }
         TabRow(selectedTabIndex = tab) {
-            Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("Test") })
-            Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("Alarm") })
-            Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("Battery") })
-            Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("Access") })
+            val tabs = listOf(R.string.tab_test, R.string.tab_alarm, R.string.tab_battery, R.string.tab_access)
+            tabs.forEachIndexed { i, name ->
+                Tab(selected = tab == i, onClick = { tab = i }, text = { Text(stringResource(name)) })
+            }
         }
         Box(Modifier.weight(1f)) {
             when (tab) {
@@ -167,43 +190,41 @@ fun PermissionsContent(mic: PermUi, notifications: PermUi) {
     val ctx = LocalContext.current
     val fullScreen = fullScreenAllowed(ctx)
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
-        Text("Permissions", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
+        Text(stringResource(R.string.permissions_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(bottom = 8.dp))
         Text(
-            "Android only shows each request a limited number of times. When it stops asking, the button below opens the app settings instead.",
+            stringResource(R.string.permissions_intro),
             style = MaterialTheme.typography.bodySmall,
         )
 
         PermissionRow(
-            "Microphone",
-            "Hears your whistle, claps or recorded sound. Nothing can start without it. Audio is analysed on this phone and never leaves it.",
-            mic, "Allow microphone",
+            stringResource(R.string.perm_microphone), stringResource(R.string.perm_mic_note),
+            mic, stringResource(R.string.perm_allow_mic),
         )
         PermissionRow(
-            "Notifications",
-            "Shows what listening is doing and lets you stop or pause it from the shade. Listening still works without them, but you cannot see it is on.",
-            notifications, "Allow notifications",
+            stringResource(R.string.perm_notifications), stringResource(R.string.perm_notif_note),
+            notifications, stringResource(R.string.perm_allow_notif),
         )
 
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-            Text("Full-screen alert", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.perm_fullscreen), style = MaterialTheme.typography.titleMedium)
             Text(
-                if (fullScreen) "Allowed" else "Not allowed",
+                stringResource(if (fullScreen) R.string.perm_allowed else R.string.perm_not_allowed),
                 style = MaterialTheme.typography.bodyLarge,
                 color = if (fullScreen) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
             )
             Text(
-                "Lets the \"Found it!\" screen appear over the lock screen when the alarm rings.",
+                stringResource(R.string.perm_fullscreen_note),
                 style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp),
             )
             if (!fullScreen) {
                 Button(onClick = { openFullScreenIntentSettings(ctx) }, modifier = Modifier.padding(top = 4.dp)) {
-                    Text("Open settings")
+                    Text(stringResource(R.string.open_settings))
                 }
             }
         }
 
         Text(
-            "Battery and autostart options are in the Battery tab.",
+            stringResource(R.string.permissions_battery_hint),
             style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 16.dp),
         )
     }

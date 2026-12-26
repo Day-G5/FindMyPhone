@@ -1,9 +1,12 @@
 package com.dextral.findphone.ui
 
 import android.annotation.SuppressLint
+import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.os.SystemClock
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,7 +18,9 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -26,8 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
+import com.dextral.findphone.R
 import com.dextral.findphone.audio.CustomSoundMatcher
 import com.dextral.findphone.audio.SAMPLE_RATE
 import com.dextral.findphone.audio.Segmenter
@@ -35,6 +44,7 @@ import com.dextral.findphone.audio.Sensitivity
 import com.dextral.findphone.data.SampleStore
 import com.dextral.findphone.permissions.hasMic
 import com.dextral.findphone.service.ListenState
+import com.dextral.findphone.service.OWN_SOUND_TAIL_MS
 import com.dextral.findphone.service.RunState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,6 +102,33 @@ private suspend fun recordSample(onLevel: (Float) -> Unit): Take = withContext(D
     }
 }
 
+/**
+ * Plays a recording back so the user can hear what the app is matching against. A running listener is told to ignore
+ * it, otherwise the phone would ring at its own playback. Returns null if the phone refuses to play it.
+ */
+private fun playSample(pcm: FloatArray): AudioTrack? = try {
+    val data = ShortArray(pcm.size) { (pcm[it].coerceIn(-1f, 1f) * Short.MAX_VALUE).toInt().toShort() }
+    val track = AudioTrack.Builder()
+        .setAudioAttributes(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build(),
+        )
+        .setAudioFormat(
+            AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT).setSampleRate(SAMPLE_RATE)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
+        )
+        .setBufferSizeInBytes(data.size * 2)
+        .setTransferMode(AudioTrack.MODE_STATIC)
+        .build()
+    track.write(data, 0, data.size)
+    ListenState.ownSoundUntil = maxOf(
+        ListenState.ownSoundUntil,
+        SystemClock.elapsedRealtime() + data.size * 1000L / SAMPLE_RATE + OWN_SOUND_TAIL_MS,
+    )
+    track.play()
+    track
+} catch (e: Exception) { null }
+
 /** True when [candidate] is close enough to the samples already recorded to be the same sound. */
 private suspend fun matchesExisting(c: AppContainer, candidate: FloatArray, slot: Int): Boolean =
     withContext(Dispatchers.IO) {
@@ -110,67 +147,87 @@ fun SamplesScreen(c: AppContainer, mic: PermUi, onBack: () -> Unit) {
     var version by remember { mutableIntStateOf(0) } // bump to refresh the slot list
     var recording by remember { mutableIntStateOf(-1) }
     var level by remember { mutableStateOf(0f) }
-    var message by remember { mutableStateOf("") }
+    var message by remember { mutableStateOf<Int?>(null) }
+    val player = remember { arrayOfNulls<AudioTrack>(1) }
     val listening = ListenState.run.collectAsState().value !is RunState.Idle
     @Suppress("UNUSED_EXPRESSION") version
 
+    fun stopPlayback() {
+        player[0]?.release()
+        player[0] = null
+    }
+    DisposableEffect(Unit) { onDispose { stopPlayback() } }
+
     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-        OutlinedButton(onClick = onBack, enabled = recording < 0) { Text("Back") }
-        Text("Record my sound", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
-        Text(
-            "Record the same sound or phrase 3 times (a word, a whistle tune, a song snippet from another speaker). " +
-                "Each recording lasts $RECORD_SECONDS seconds: start it, then make your sound once. Recordings stay on this phone and are never uploaded.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        if (listening) Text("Stop listening on the home screen first: the microphone can only be used for one thing at a time.", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
+        OutlinedButton(onClick = onBack, enabled = recording < 0) { Text(stringResource(R.string.back)) }
+        Text(stringResource(R.string.samples_title), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(vertical = 8.dp))
+        Text(stringResource(R.string.samples_intro, RECORD_SECONDS), style = MaterialTheme.typography.bodySmall)
+        if (listening) Text(stringResource(R.string.samples_stop_first), color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
         if (!hasMic(ctx)) {
             PermissionRow(
-                "Microphone permission needed",
-                "Recording your sound needs the microphone. Audio is analysed on this phone and never leaves it.",
-                mic, "Allow microphone",
+                stringResource(R.string.perm_mic_needed), stringResource(R.string.samples_mic_note),
+                mic, stringResource(R.string.perm_allow_mic),
             )
         }
 
         for (i in 0 until SampleStore.SLOTS) {
+            val recorded = c.samples.has(i)
             Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "Sample ${i + 1}: " + when {
-                        recording == i -> "recording... say it now"
-                        c.samples.has(i) -> "recorded"
-                        else -> "empty"
-                    },
+                    stringResource(
+                        when {
+                            recording == i -> R.string.sample_recording
+                            recorded -> R.string.sample_recorded
+                            else -> R.string.sample_empty
+                        },
+                        i + 1,
+                    ),
                     Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                 )
+                if (recorded) {
+                    val playDescription = stringResource(R.string.play_sample, i + 1)
+                    TextButton(
+                        enabled = recording < 0,
+                        onClick = { stopPlayback(); player[0] = c.samples.load(i)?.let { playSample(it) } },
+                        modifier = Modifier.semantics { contentDescription = playDescription },
+                    ) { Text(stringResource(R.string.play)) }
+                }
+                val recordDescription = stringResource(if (recorded) R.string.redo_sample else R.string.record_sample, i + 1)
                 Button(
+                    modifier = Modifier.semantics { contentDescription = recordDescription },
                     enabled = recording < 0 && !listening && hasMic(ctx),
                     onClick = {
-                        recording = i; message = ""
+                        stopPlayback() // or the recording would pick it up
+                        recording = i; message = null
                         scope.launch {
                             when (val take = recordSample { level = it }) {
-                                Take.NoMic -> message =
-                                    "The microphone could not be opened. Another app may be using it (a call, a recorder or the assistant). Close it and try again."
-                                Take.Unclear -> message =
-                                    "No clear sound was recorded. Make your sound once, close to the microphone, in a quiet moment."
+                                Take.NoMic -> message = R.string.error_mic_busy
+                                Take.Unclear -> message = R.string.samples_unclear
                                 is Take.Ok -> when {
-                                    !matchesExisting(c, take.pcm, i) -> message =
-                                        "That does not sound like your other recordings. Record the same sound or phrase again, or delete all recordings and start over."
+                                    !matchesExisting(c, take.pcm, i) -> message = R.string.samples_different
                                     else -> {
+                                        val wasComplete = c.samples.count() >= SampleStore.SLOTS
                                         c.samples.save(i, take.pcm)
-                                        if (c.samples.count() >= 3) message = "All 3 recorded. Turn on \"My own sound\" on the home screen."
+                                        // Turned on once, when the set is first complete; redoing a sample
+                                        // leaves the user's choice alone.
+                                        if (!wasComplete && c.samples.count() >= SampleStore.SLOTS) {
+                                            c.prefs.update { it.copy(custom = true) }
+                                            message = R.string.samples_complete
+                                        }
                                     }
                                 }
                             }
                             recording = -1; level = 0f; version++
                         }
                     },
-                ) { Text(if (c.samples.has(i)) "Redo" else "Record") }
+                ) { Text(stringResource(if (recorded) R.string.redo else R.string.record)) }
             }
         }
         if (recording >= 0) LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
-        if (message.isNotEmpty()) Text(message, modifier = Modifier.padding(top = 12.dp))
+        message?.let { Text(stringResource(it), modifier = Modifier.padding(top = 12.dp)) }
         OutlinedButton(
-            onClick = { c.samples.deleteAll(); c.prefs.update { it.copy(custom = false) }; version++ },
+            onClick = { stopPlayback(); c.samples.deleteAll(); c.prefs.update { it.copy(custom = false) }; message = null; version++ },
             enabled = recording < 0 && c.samples.count() > 0, modifier = Modifier.padding(top = 24.dp),
-        ) { Text("Delete my recordings") }
+        ) { Text(stringResource(R.string.samples_delete)) }
     }
 }

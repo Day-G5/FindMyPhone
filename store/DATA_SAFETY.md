@@ -63,7 +63,7 @@ Answer for the data the app transmits off the device: "Yes, all data is encrypte
 
 - RECORD_AUDIO: listen for whistles, claps and custom sounds on the device.
 - FOREGROUND_SERVICE_MICROPHONE: run the listening service in the foreground while listening is on (see section 8).
-- POST_NOTIFICATIONS: show the persistent listening notification with Stop and Pause 1 hour actions.
+- POST_NOTIFICATIONS: show the persistent listening notification with Stop and Pause 1 hour actions, and alerts when listening has stopped or the microphone is unavailable.
 - VIBRATE: vibrate during the alarm.
 - WAKE_LOCK: keep the listening service and the alarm running while the screen is off.
 - RECEIVE_BOOT_COMPLETED: restore the listening service after a reboot if the user had it on. Confirm this behaviour in the build before submitting, and remove the permission if it is not used.
@@ -102,7 +102,7 @@ Check the merged manifest before submission. If any "not used" permission is pre
 Play requires a declaration for foreground services with a microphone type.
 
 - Service type: microphone. Used for the listening service.
-- Core functionality: listening for whistles, claps and the user's custom sound is the app's primary purpose. The listening service runs only after the user starts it, shows a persistent notification, and stops when the user taps Stop or when the 1 hour pause starts.
+- Core functionality: listening for whistles, claps and the user's custom sound is the app's primary purpose. The listening service runs only after the user starts it, shows a persistent notification, and stops when the user taps Stop. Pause 1 hour releases the microphone; the service stays running so it can resume by itself. The user can also start and stop it from a Quick Settings tile (starting opens the app first).
 - Demo video note: record a short screen capture (under 2 minutes) showing the user tapping Start listening, the persistent notification appearing, a whistle or clap triggering the alarm, and the Stop action in the notification. Upload it as the demo video in the declaration. Do not show private data or real ads in the video.
 - Describe in the form that audio is processed on the device in real time and is not stored or sent off the device, except the user's own 3 custom samples, which stay in app-private storage.
 
