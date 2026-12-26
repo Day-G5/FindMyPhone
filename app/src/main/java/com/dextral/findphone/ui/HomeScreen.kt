@@ -1,5 +1,6 @@
 package com.dextral.findphone.ui
 
+import android.text.format.DateFormat
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -22,10 +23,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.permissions.PermState
+import com.dextral.findphone.service.ListenService
+import com.dextral.findphone.service.ListenState
 import com.dextral.findphone.service.RunState
 
 @Composable
@@ -63,7 +67,10 @@ fun HomeScreen(
     c: AppContainer, run: RunState, error: String?, onToggle: () -> Unit, onNav: (Screen) -> Unit,
     mic: PermUi, notifications: PermUi, fullScreen: PermUi,
 ) {
+    val ctx = LocalContext.current
     val s by c.prefs.settings.collectAsState()
+    val micUnavailable by ListenState.micUnavailable.collectAsState()
+    val deaf = run is RunState.Listening && micUnavailable
     val samples = c.samples.count()
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -101,12 +108,17 @@ fun HomeScreen(
             Column(Modifier.padding(16.dp)) {
                 val status = when (run) {
                     RunState.Idle -> "Not listening"
-                    RunState.Listening -> "Listening for: ${s.modeSummary()}"
-                    is RunState.Paused -> "Paused (resumes in about an hour)"
+                    RunState.Listening -> if (deaf) "Microphone unavailable" else "Listening for: ${s.modeSummary()}"
+                    is RunState.Paused -> "Paused until ${DateFormat.getTimeFormat(ctx).format(run.untilMs)}"
                 }
                 Text(status, style = MaterialTheme.typography.titleMedium)
                 Text(
-                    if (run is RunState.Idle) "Choose how to call your phone, then start listening." else "Whistle, clap or play your sound and the phone rings.",
+                    when {
+                        run is RunState.Idle -> "Choose how to call your phone, then start listening."
+                        run is RunState.Paused -> "The phone will not ring until listening resumes."
+                        deaf -> "Another app may be using it. Still trying: listening resumes by itself once it is free."
+                        else -> "Whistle, clap or play your sound and the phone rings."
+                    },
                     style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 4.dp),
                 )
                 if (error != null) {
@@ -114,6 +126,13 @@ fun HomeScreen(
                 }
                 Button(onClick = onToggle, enabled = s.anyMode || run !is RunState.Idle, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                     Text(if (run is RunState.Idle) "Start listening" else "Stop listening")
+                }
+                // Also in the notification, but that is not there for someone who turned notifications off.
+                if (run !is RunState.Idle) {
+                    OutlinedButton(
+                        onClick = { if (run is RunState.Paused) ListenService.resume(ctx) else ListenService.pause(ctx) },
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) { Text(if (run is RunState.Paused) "Resume now" else "Pause 1 hour") }
                 }
             }
         }

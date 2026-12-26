@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Only settings are backed up. Everything else, including the recorded samples, is left out by not being listed. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="sharedpref" path="findphone.xml" />
-        <exclude domain="file" path="samples" />
     </cloud-backup>
     <device-transfer>
         <include domain="sharedpref" path="findphone.xml" />
-        <exclude domain="file" path="samples" />
     </device-transfer>
 </data-extraction-rules>

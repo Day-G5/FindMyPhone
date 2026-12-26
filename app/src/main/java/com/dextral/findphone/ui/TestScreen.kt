@@ -18,7 +18,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleStartEffect
 import com.dextral.findphone.AppContainer
 import com.dextral.findphone.audio.CustomSoundMatcher
 import com.dextral.findphone.audio.Sensitivity
@@ -68,14 +68,15 @@ fun TestContent(c: AppContainer, mic: PermUi) {
     }
     val own = run is RunState.Idle || run is RunState.Paused
 
-    DisposableEffect(own, s.detectionKey(), hasMic(ctx)) {
+    // Tied to start/stop, not just composition: leaving the app (Home button) must release the microphone.
+    LifecycleStartEffect(own, s.detectionKey(), hasMic(ctx)) {
         var session: DetectionSession? = null
         micFailed = false
         if (own && hasMic(ctx)) {
             val detector = DetectionSession(s.toEngineConfig(templates))
             if (detector.start()) session = detector else micFailed = true
         }
-        onDispose { session?.stop() }
+        onStopOrDispose { session?.stop() }
     }
 
     fun lit(at: Long) = at != 0L && now - at < 1500

@@ -55,9 +55,10 @@ class ListenService : Service() {
     @Volatile private var cooldownUntil = 0L
     private var settings: Settings = Settings()
     private var lastKey: List<Any> = emptyList()
-    private var sessionRetries = 0
+    private val micRetry = MicRetryPolicy()
     private var sessionStartedAt = 0L
-    private var sessionRestartPosted = false
+    private val restartSession = Runnable { retrySession() }
+    private val confirmRecovery = Runnable { micRecovered() }
 
     private val container get() = (application as FindPhoneApp).container
 
@@ -97,8 +98,11 @@ class ListenService : Service() {
             ACTION_RESUME -> { enterForeground(); resumeListening(); return START_STICKY }
             ACTION_STOP_ALARM -> { stopAlarm(); return START_STICKY }
             else -> {
-                if (!enterForeground()) { failStart(foregroundFailure()); return START_NOT_STICKY }
-                if (!begun) beginListening()
+                // No intent means the system brought back a killed service. Then, as after a restart, nobody is
+                // looking at the app, so a failure has to be reported by notification.
+                val unattended = intent == null || intent.getBooleanExtra(EXTRA_UNATTENDED, false)
+                if (!enterForeground()) { failStart(foregroundFailure(), unattended); return START_NOT_STICKY }
+                if (!begun) beginListening(unattended)
             }
         }
         return START_STICKY
@@ -114,12 +118,22 @@ class ListenService : Service() {
 
     private fun listeningNotification(): Notification {
         val paused = ListenState.run.value as? RunState.Paused
+        val deaf = paused == null && ListenState.micUnavailable.value
         val b = NotificationCompat.Builder(this, CH_LISTEN)
             .setSmallIcon(R.drawable.ic_stat_listen)
-            .setContentTitle(if (paused != null) "Paused" else "Listening for your phone")
+            .setContentTitle(
+                when {
+                    paused != null -> "Paused"
+                    deaf -> "Not listening: microphone unavailable"
+                    else -> "Listening for your phone"
+                }
+            )
             .setContentText(
-                if (paused != null) "Listening resumes at ${android.text.format.DateFormat.getTimeFormat(this).format(paused.untilMs)}"
-                else "Listening for: ${settings.modeSummary().ifEmpty { "nothing selected" }}"
+                when {
+                    paused != null -> "Listening resumes at ${android.text.format.DateFormat.getTimeFormat(this).format(paused.untilMs)}"
+                    deaf -> "Trying again. Another app may be using it."
+                    else -> "Listening for: ${settings.modeSummary().ifEmpty { "nothing selected" }}"
+                }
             )
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -141,43 +155,52 @@ class ListenService : Service() {
         nm.createNotificationChannel(NotificationChannel(CH_ALARM, "Phone found alarm", NotificationManager.IMPORTANCE_HIGH).apply {
             setSound(null, null)
         })
+        nm.createNotificationChannel(NotificationChannel(CH_PROBLEM, "Listening problems", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     // ---- listening ---------------------------------------------------------------------------------------------
 
-    private fun beginListening() {
+    private fun beginListening(unattended: Boolean) {
         begun = true
-        sessionRetries = 0
+        micRetry.reset()
         container.prefs.listeningWanted = true
         container.prefs.bootCount = deviceBootCount(this)
+        cancelResumeNotification(this)
         settings = container.prefs.settings.value
         lastKey = settings.detectionKey()
-        if (settings.keepCpuAwake) {
-            wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
-                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "findphone:listen").apply { setReferenceCounted(false); acquire() }
-        }
-        if (!startSession()) { failStart(sessionFailure()); return }
+        holdWakeLock(settings.keepCpuAwake)
         ListenState.run.value = RunState.Listening
-        ListenState.error.value = null
+        if (!startSession()) {
+            // With the user at the screen, say why right away. Unattended, stay up and keep trying: a stopped
+            // microphone service cannot be started again from the background.
+            if (!unattended || !hasMic(this)) { failStart(sessionFailure(), unattended); return }
+            onMicFailure()
+        }
         refreshNotification()
         // Collect every value, including the current one: dropping the first emission could lose a change made
         // while startSession() was still running, leaving a stale "skip while screen on/charging" flag behind.
         scope.launch {
             container.prefs.settings.collect { s ->
-                val restart = s.detectionKey() != lastKey || s.keepCpuAwake != (wakeLock != null)
+                val restart = s.detectionKey() != lastKey
                 settings = s
                 lastKey = s.detectionKey()
-                if (s.keepCpuAwake && wakeLock == null) {
-                    wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
-                        .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "findphone:listen").apply { setReferenceCounted(false); acquire() }
-                } else if (!s.keepCpuAwake) { wakeLock?.release(); wakeLock = null }
+                holdWakeLock(s.keepCpuAwake && ListenState.run.value !is RunState.Paused)
                 if (restart && ListenState.run.value is RunState.Listening) {
-                    session?.stop()
-                    sessionRetries = 0
-                    if (!startSession()) shutdown()
+                    session?.stop(); session = null
+                    main.removeCallbacks(restartSession)
+                    if (!startSession()) onMicFailure()
                 }
                 refreshNotification()
             }
+        }
+    }
+
+    private fun holdWakeLock(hold: Boolean) {
+        if (hold && wakeLock == null) {
+            wakeLock = (getSystemService(POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "findphone:listen").apply { setReferenceCounted(false); acquire() }
+        } else if (!hold) {
+            wakeLock?.release(); wakeLock = null
         }
     }
 
@@ -194,6 +217,9 @@ class ListenService : Service() {
         session = s
         if (s.start()) {
             sessionStartedAt = SystemClock.elapsedRealtime()
+            // Opening the microphone is not proof it works; call it recovered once it has kept running.
+            main.removeCallbacks(confirmRecovery)
+            main.postDelayed(confirmRecovery, HEALTHY_SESSION_MS)
             return true
         }
         session = null
@@ -202,31 +228,68 @@ class ListenService : Service() {
 
     /**
      * A microphone read error must not silently end listening (some phones drop the record stream when the alarm
-     * starts). Rebuild the session; while the alarm rings, wait and try again once it is over.
+     * starts, or another app takes the microphone). Rebuild the session and keep trying; see [MicRetryPolicy].
      */
     private fun onSessionError() {
         session?.stop()
         session = null
         if (ListenState.run.value !is RunState.Listening) return
-        if (SystemClock.elapsedRealtime() - sessionStartedAt > HEALTHY_SESSION_MS) sessionRetries = 0
+        if (SystemClock.elapsedRealtime() - sessionStartedAt >= HEALTHY_SESSION_MS) micRetry.reset()
+        onMicFailure()
+    }
+
+    private fun onMicFailure() {
+        main.removeCallbacks(confirmRecovery)
+        val now = SystemClock.elapsedRealtime()
+        micRetry.onFailure(now)
+        if (micRetry.unavailable) {
+            ListenState.micUnavailable.value = true
+            refreshNotification()
+            if (micRetry.takeAlert(now)) showMicAlert()
+        }
         scheduleSessionRestart()
     }
 
     private fun scheduleSessionRestart() {
-        if (sessionRestartPosted) return
-        sessionRestartPosted = true
-        main.postDelayed({
-            sessionRestartPosted = false
-            if (ListenState.run.value !is RunState.Listening) return@postDelayed
-            if (ListenState.ringing.value) { scheduleSessionRestart(); return@postDelayed }
-            if (!startSession()) {
-                if (++sessionRetries >= MAX_SESSION_RETRIES) failStart(sessionFailure()) else scheduleSessionRestart()
-            }
-        }, SESSION_RETRY_MS)
+        main.removeCallbacks(restartSession)
+        main.postDelayed(restartSession, micRetry.delayMs)
+    }
+
+    private fun retrySession() {
+        if (ListenState.run.value !is RunState.Listening || session != null) return
+        if (ListenState.ringing.value) { scheduleSessionRestart(); return }
+        if (!startSession()) onMicFailure()
+    }
+
+    private fun micRecovered() {
+        if (session == null) return
+        val wasUnavailable = ListenState.micUnavailable.value
+        clearMicOutage()
+        if (wasUnavailable) refreshNotification()
+    }
+
+    private fun clearMicOutage() {
+        main.removeCallbacks(restartSession)
+        main.removeCallbacks(confirmRecovery)
+        micRetry.reset()
+        ListenState.micUnavailable.value = false
+        getSystemService(NotificationManager::class.java).cancel(MIC_NOTIF_ID)
+    }
+
+    private fun showMicAlert() {
+        val n = NotificationCompat.Builder(this, CH_PROBLEM)
+            .setSmallIcon(R.drawable.ic_stat_listen)
+            .setContentTitle("Find My Phone cannot hear you")
+            .setContentText("The microphone is unavailable. Listening resumes by itself once it is free.")
+            .setContentIntent(PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PI_FLAGS))
+            .setAutoCancel(true)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(MIC_NOTIF_ID, n)
     }
 
     private fun shouldProcess(): Boolean {
-        if (ListenState.ringing.value || SystemClock.elapsedRealtime() < cooldownUntil) return false
+        val now = SystemClock.elapsedRealtime()
+        if (ListenState.ringing.value || now < cooldownUntil || now < ListenState.ownSoundUntil) return false
         if (settings.skipWhenCharging && charging) return false
         if (settings.skipWhenScreenOn && screenOn) return false
         return true
@@ -234,6 +297,8 @@ class ListenService : Service() {
 
     private fun pauseListening() {
         session?.stop(); session = null // releases the microphone while paused
+        clearMicOutage()
+        holdWakeLock(false) // nothing to listen to: let the CPU sleep, the resume alarm wakes it
         val until = System.currentTimeMillis() + 60 * 60_000L
         ListenState.run.value = RunState.Paused(until)
         val am = getSystemService(ALARM_SERVICE) as AlarmManager
@@ -244,10 +309,10 @@ class ListenService : Service() {
     private fun resumeListening() {
         if (ListenState.run.value !is RunState.Paused) return
         (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(resumeBroadcast())
-        sessionRetries = 0
-        if (!startSession()) { failStart(sessionFailure()); return }
+        holdWakeLock(settings.keepCpuAwake)
         ListenState.run.value = RunState.Listening
-        ListenState.error.value = null
+        // The timer resumes with nobody watching, possibly during a call: retry rather than stop.
+        if (!startSession()) onMicFailure()
         refreshNotification()
     }
 
@@ -300,7 +365,7 @@ class ListenService : Service() {
         // Always re-arm detection, even if tearing the alarm down fails on an unusual device.
         try { alarm.stop() } catch (_: Exception) {}
         try { getSystemService(NotificationManager::class.java).cancel(ALARM_NOTIF_ID) } catch (_: Exception) {}
-        cooldownUntil = SystemClock.elapsedRealtime() + COOLDOWN_MS // do not hear our own tail
+        cooldownUntil = SystemClock.elapsedRealtime() + OWN_SOUND_TAIL_MS // do not hear our own tail
         ListenState.ringing.value = false
         if (ListenState.run.value is RunState.Listening) {
             if (session == null) scheduleSessionRestart() // the mic stream died during the alarm
@@ -312,8 +377,9 @@ class ListenService : Service() {
      * Listening did not start. Report why instead of leaving the UI looking idle: a missing permission or a microphone
      * held by another app is otherwise indistinguishable from "the user never pressed Start".
      */
-    private fun failStart(message: String) {
+    private fun failStart(message: String, unattended: Boolean) {
         ListenState.error.value = message
+        if (unattended) postResumeNotification(this, "Listening stopped", "Tap to resume listening")
         shutdown(clearWanted = false) // keep the user's intent: the next attempt or a resume may well succeed
     }
 
@@ -324,8 +390,9 @@ class ListenService : Service() {
     private fun shutdown(clearWanted: Boolean = true) {
         if (clearWanted) container.prefs.listeningWanted = false
         stopAlarm()
+        clearMicOutage() // after stopAlarm(), which may have scheduled a restart
         session?.stop(); session = null
-        wakeLock?.release(); wakeLock = null
+        holdWakeLock(false)
         (getSystemService(ALARM_SERVICE) as AlarmManager).cancel(resumeBroadcast())
         ListenState.run.value = RunState.Idle
         begun = false
@@ -339,7 +406,8 @@ class ListenService : Service() {
         try { unregisterReceiver(stateReceiver) } catch (_: Exception) {}
         alarm.stop()
         session?.stop()
-        wakeLock?.release()
+        holdWakeLock(false)
+        clearMicOutage()
         if (ListenState.run.value !is RunState.Idle) ListenState.run.value = RunState.Idle
         ListenState.ringing.value = false
         super.onDestroy()
@@ -355,9 +423,9 @@ class ListenService : Service() {
         private const val CH_ALARM = "alarm"
         private const val NOTIF_ID = 1
         private const val ALARM_NOTIF_ID = 2
-        private const val COOLDOWN_MS = 2500L
-        private const val SESSION_RETRY_MS = 1000L
-        private const val MAX_SESSION_RETRIES = 3
+        private const val MIC_NOTIF_ID = 3
+        private const val CH_PROBLEM = "problem"
+        private const val EXTRA_UNATTENDED = "unattended"
         private const val HEALTHY_SESSION_MS = 5000L
         private const val MSG_NO_PERMISSION = "Microphone permission is missing. Allow it, then try again."
         private const val MSG_BLOCKED = "Android blocked the microphone service. Keep the app open and try again."
@@ -366,18 +434,24 @@ class ListenService : Service() {
                 "Close it and try again."
         private val PI_FLAGS = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
 
-        /** Start listening. Call ONLY from a user action while the app is visible (Android 11+ microphone rule). */
-        fun start(context: Context) {
-            try {
-                ContextCompat.startForegroundService(context, Intent(context, ListenService::class.java))
-            } catch (_: Exception) {
-                // Android 12+ throws when the app is not in a state that allows a foreground start; the home screen
-                // shows the reason instead of the app dying here.
-                ListenState.error.value = MSG_BLOCKED
-            }
+        /**
+         * Start listening. Call ONLY from a user action while the app is visible (Android 11+ microphone rule), or
+         * with [unattended] from boot on Android 10 and below. Returns false if the system refused the start.
+         */
+        fun start(context: Context, unattended: Boolean = false): Boolean = try {
+            val intent = Intent(context, ListenService::class.java).putExtra(EXTRA_UNATTENDED, unattended)
+            ContextCompat.startForegroundService(context, intent)
+            true
+        } catch (_: Exception) {
+            // Android 12+ throws when the app is not in a state that allows a foreground start; the home screen
+            // shows the reason instead of the app dying here.
+            ListenState.error.value = MSG_BLOCKED
+            false
         }
 
         fun stop(context: Context) = send(context, ACTION_STOP)
+        fun pause(context: Context) = send(context, ACTION_PAUSE)
+        fun resume(context: Context) = send(context, ACTION_RESUME)
         fun stopAlarm(context: Context) = send(context, ACTION_STOP_ALARM)
 
         private fun send(context: Context, action: String) {

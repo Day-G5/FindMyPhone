@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +44,8 @@ import com.dextral.findphone.BuildConfig
 import com.dextral.findphone.data.AlarmSound
 import com.dextral.findphone.permissions.openFullScreenIntentSettings
 import com.dextral.findphone.service.AlarmController
+import com.dextral.findphone.service.ListenState
+import com.dextral.findphone.service.OWN_SOUND_TAIL_MS
 
 @Composable
 internal fun ToggleRow(title: String, note: String, checked: Boolean, onChange: (Boolean) -> Unit) {
@@ -64,7 +67,15 @@ fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
     val privacyOptions by c.ads.privacyOptionsRequired.collectAsState()
     val alarm = remember { AlarmController(ctx) }
     var previewing by remember { mutableStateOf(false) }
-    DisposableEffect(Unit) { onDispose { alarm.stop() } }
+    // While the preview plays, a running listener must ignore it: the siren is close enough to a whistle.
+    fun endPreview() {
+        alarm.stop()
+        if (previewing) {
+            previewing = false
+            ListenState.ownSoundUntil = SystemClock.elapsedRealtime() + OWN_SOUND_TAIL_MS
+        }
+    }
+    DisposableEffect(Unit) { onDispose { endPreview() } }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         if (r.resultCode == Activity.RESULT_OK) {
@@ -89,8 +100,12 @@ fun AlarmSettingsContent(c: AppContainer, activity: ComponentActivity) {
             }, label = { Text("Phone alarm tone...") })
         }
         Button(onClick = {
-            if (previewing) { alarm.stop(); previewing = false }
-            else { previewing = true; alarm.start(s, 4) { previewing = false } }
+            if (previewing) endPreview()
+            else {
+                previewing = true
+                ListenState.ownSoundUntil = Long.MAX_VALUE
+                alarm.start(s, 4) { endPreview() }
+            }
         }, modifier = Modifier.padding(top = 8.dp)) { Text(if (previewing) "Stop preview" else "Preview alarm (4 s)") }
 
         Text("Rings for ${s.alarmSeconds} seconds", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyLarge)

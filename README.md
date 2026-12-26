@@ -8,7 +8,8 @@ Package `com.dextral.findphone` and the name are placeholders (change `namespace
 
 ## Features
 
-- Foreground service (type `microphone`) with a persistent notification: **Stop** and **Pause 1 hour** (pause releases the mic).
+- Foreground service (type `microphone`) with a persistent notification: **Stop** and **Pause 1 hour** (pause releases the mic),
+  also available on the home screen. If another app takes the microphone, the app says so and keeps retrying.
 - Detection modes (pick any): **whistle** (FFT, sustained narrow peak 1-4 kHz for 0.3-0.5 s), **clap** (sharp broadband
   transients, 2 or 3 within 1.5 s), **my sound** (3 recorded samples, MFCC + DTW).
 - Per-mode sensitivity slider; **Test** screen with a live level meter and detection lights (works while the service runs).

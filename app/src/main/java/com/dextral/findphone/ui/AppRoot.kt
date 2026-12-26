@@ -2,6 +2,7 @@ package com.dextral.findphone.ui
 
 import android.Manifest
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -193,6 +194,11 @@ fun AppRoot(c: AppContainer, activity: ComponentActivity, resumeRequested: Boole
                 }) { Text("Ask again") }
             },
         )
+    }
+
+    // Purchase problems ("not available", "pending"...) would otherwise leave "Remove ads" doing nothing visible.
+    LaunchedEffect(c) {
+        c.billing.messages.collect { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
     }
 
     // The "tap to resume listening" notification after a reboot lands here: an explicit request by the user, so it

@@ -44,7 +44,19 @@ object ListenState {
      * indistinguishable from "the user never pressed Start". Cleared on the next attempt.
      */
     val error = MutableStateFlow<String?>(null)
+
+    /** Listening is on but the microphone cannot be used right now; the service keeps retrying. */
+    val micUnavailable = MutableStateFlow(false)
+
+    /**
+     * Detection ignores audio until this SystemClock.elapsedRealtime(), so the app does not react to its own alarm
+     * preview.
+     */
+    @Volatile var ownSoundUntil = 0L
 }
+
+/** How long after the app stops making noise it keeps ignoring the microphone. */
+const val OWN_SOUND_TAIL_MS = 2500L
 
 /**
  * Reads the microphone (16 kHz mono PCM16, 32 ms blocks) on its own thread and runs the [DetectionEngine].

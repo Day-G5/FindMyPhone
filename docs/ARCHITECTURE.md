@@ -88,8 +88,15 @@ DTW: Euclidean frame distance, Sakoe-Chiba band, normalised by n+m; the mean of 
   from within the running service; Resume now is the same path). A partial wake lock (optional) keeps the CPU running with the screen off.
 - Settings changes (modes, sensitivities) restart the session inside the running service, so the Test screen sliders act live.
   A trigger posted by a session that has since been stopped or replaced is ignored, so a restart cannot ring the alarm.
-- If the microphone stream fails (some phones drop it when the alarm starts), the service rebuilds the session instead of
-  silently ending listening; it waits until the alarm is over and retries a few times before giving up.
+- If the microphone stream fails (some phones drop it when the alarm starts, or another app takes it), the service rebuilds
+  the session and never gives up, because it could not be started again from the background. `MicRetryPolicy` retries after
+  1 s, then every 5 s, then every 15 s; from the third failure the notification and home screen say the microphone is
+  unavailable, and after a minute a separate notification alerts the user once. It recovers once a session has run for 5 s.
+- A start nobody is watching (boot on Android 10 and below, or the system bringing back a killed service) that fails posts the
+  "Tap to resume listening" notification.
+- "Pause 1 hour" releases the microphone and the wake lock. The resume alarm is inexact, so listening may come back a few
+  minutes late on a sleeping phone.
+- The alarm preview in Settings mutes detection while it plays, so it cannot set off the real alarm.
 - When charging/screen-on skipping applies, or while ringing, audio is read and discarded and the engine reset.
 
 ## Staying on
